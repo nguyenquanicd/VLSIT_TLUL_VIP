@@ -2,7 +2,7 @@
 
 **Development preview · NOT_RUN · no approved gates**
 
-32-bit Get and PutFullData, source 0, one outstanding. Deferred scope includes Partial writes, integrity sidebands and multiple sources.
+Get, PutFullData and PutPartialData with 1/2/4-byte sizes, masks, source IDs and D response capture. Deferred scope includes Single outstanding request, no custom integrity or user fields.
 
 [Draft contract](spec/tlul_vip_spec.md) · [Interface and transfer task](hdl/tlul_if.sv) · [Active example](examples/quickstart/tlul_quickstart.sv) · [Passive example](examples/passive/tlul_passive.sv)
 
@@ -13,3 +13,7 @@ The sample stream is agent.monitor.samples. The item test checks constructor def
 [Checker](hdl/tlul_checker.sv) · [Preview configuration](spec/vip_config.json) · [Parent catalog](https://github.com/nguyenquanicd/VLSIT_OPEN_VIP_CORE)
 
 The preview configuration documents the source interface. It has not been approved as a flow input. The self-test covers item construction only. The shared base snapshot comes from VLSIT_ASIC_VIP_DESIGN_AI_FLOW d27f1da35e6d.
+
+## Extended transfers
+
+[Block API, protocol options and limitations](spec/block_api.md) · Development source, verification deferred.

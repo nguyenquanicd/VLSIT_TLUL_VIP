@@ -1,0 +1,18 @@
+# TileLink-UL block API
+
+Get, PutFullData and PutPartialData with 1/2/4-byte sizes, masks, source IDs and D response capture. Reference profile — TileLink 1.8.1, TL-UL.
+
+Create a tlul_seq and assign transaction = tlul_item::type_id::create("request") on that sequence. Set transaction.extended_mode to 1. Fill transaction.words and optional masks using push_back before starting on the active sequencer. Each entry is a 32-bit four-state value. Set the scalar options explicitly as needed. These options are independent of the original single-request fields.
+
+Exactly one word. Opcode 0/1/4 selects PutFullData/PutPartialData/Get. Partial data needs one mask. Return bits [4:0] encode denied, corrupt and opcode. Get replaces the word.
+
+| Transaction field | Initial value |
+|---|---|
+| opt_addr | 0 |
+| opt_opcode | 4 |
+| opt_size | 2 |
+| opt_source | 0 |
+
+Status 0 indicates task completion, 1 rejects an invalid option or length, 2 reports a bus or frame error, 3 reports busy or arbitration loss, and 4 reports reset or watchdog expiry. Inspect responses and words after the sequence finishes. A partial result following reset is invalid. Increase cfg.max_cycles for long transfers.
+
+Deferred scope — Single outstanding request, no custom integrity or user fields. This is an unqualified source extension. Pin samples are available through monitor.samples. They do not constitute a protocol decoder or compliance evidence.

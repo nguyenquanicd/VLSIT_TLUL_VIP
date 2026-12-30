@@ -49,4 +49,5 @@ interface tlul_if(input logic clk, rst_n);
     input rst_n, a_valid, a_opcode, a_param, a_size, a_source, a_address, a_mask, a_data, a_corrupt, d_ready, a_ready, d_valid, d_opcode, d_source, d_size, d_data, d_denied, d_corrupt;
   endclocking
   tlul_checker u_checker (.*);
+  `include "tlul_block.svh"
 endinterface

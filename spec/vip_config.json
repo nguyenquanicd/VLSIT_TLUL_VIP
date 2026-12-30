@@ -2,8 +2,8 @@
   "id": "004",
   "tag": "tlul",
   "protocol": "TileLink-UL",
-  "scope": "32-bit Get and PutFullData, source 0, one outstanding",
-  "deferred": "Partial writes, integrity sidebands and multiple sources",
+  "scope": "Get, PutFullData and PutPartialData with 1/2/4-byte sizes, masks, source IDs and D response capture",
+  "deferred": "Single outstanding request, no custom integrity or user fields",
   "outputs": {
     "a_valid": 1,
     "a_opcode": 3,
@@ -34,5 +34,12 @@
   "qualification": "NOT_RUN",
   "approved_gates": [],
   "schema": "vlsit_preview/1",
-  "status": "UNQUALIFIED"
+  "status": "UNQUALIFIED",
+  "reference": "TileLink 1.8.1, TL-UL",
+  "block_options": {
+    "opt_addr": "0",
+    "opt_opcode": "4",
+    "opt_size": "2",
+    "opt_source": "0"
+  }
 }
