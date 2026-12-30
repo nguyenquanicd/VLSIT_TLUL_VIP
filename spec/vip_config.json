@@ -74,5 +74,6 @@
     "tlul_issue_window_seq",
     "tlul_partial_window_seq",
     "tlul_chain_seq"
-  ]
+  ],
+  "monitor_extension": "Source-local response recovery"
 }

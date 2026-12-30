@@ -50,3 +50,10 @@ See [sequence classes and monitor coverage](spec/stimulus.md). Runtime qualifica
 ## Sequenced operations
 
 See [multi-step UVM operations](spec/services.md) for command fields and an example.
+
+
+## Source-local response recovery
+
+The monitor checks address alignment, masks, opcode, parameter, source reuse and D opcode/size matching. Unmatched responses are visible as malformed records. A timed-out source reserves one D completion per expired request so late replies cannot complete newer requests. Reset before reusing sources if a response has been permanently discarded.
+
+Runtime qualification remains deferred.

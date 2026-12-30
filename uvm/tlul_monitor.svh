@@ -186,7 +186,7 @@ class tlul_monitor extends uvm_monitor;
       in_reset=0;
       if(cfg.decode_limit && active_items.size() &&
          cycle_count-active_items[0].start_cycle>=cfg.decode_limit)
-        terminate_partial(0,"timeout");
+        expire_pending();
       pkt=tlul_sample::type_id::create("pkt");
       pkt.stamp=$time;
       pkt.a_user=cfg.vif.mon.a_user; pkt.d_user=cfg.vif.mon.d_user;
@@ -213,22 +213,66 @@ class tlul_monitor extends uvm_monitor;
     end
   endtask
   transfer_t pending[16][$];
+  int unsigned late_d[16];
+  function void timed_out(transfer_t item);
+    item.malformed=1; item.reason="timeout";
+    publish(item);
+  endfunction
+  function bit expired(transfer_t item);
+    if(item==null) return 0;
+    return cycle_count-item.start_cycle>=cfg.decode_limit;
+  endfunction
+  function void expire_pending();
+    for(int i=0;i<16;i++) begin
+      while(pending[i].size() && expired(pending[i][0])) begin
+        timed_out(pending[i].pop_front());
+        late_d[i]++;
+      end
+    end
+  endfunction
   function void flush_decoder();
-    for(int i=0;i<16;i++) pending[i].delete();
+    for(int i=0;i<16;i++) begin pending[i].delete(); late_d[i]=0; end
   endfunction
 
   function void decode_step(tlul_sample p);
-
     transfer_t item;
-    if(p.a_valid===1 && p.a_ready===1 && !$isunknown(p.a_source)) begin
+    int lane_bits;
+    if(p.a_valid===1 && p.a_ready===1) begin
       item=begin_transfer("exchange");
       item.address=p.a_address; item.source=p.a_source; item.opcode=p.a_opcode;
       item.param=p.a_param; item.size=p.a_size; item.mask=p.a_mask;
       item.request_user=p.a_user; item.corrupt=p.a_corrupt; item.words.push_back(p.a_data);
-      pending[p.a_source].push_back(item);
+      if($isunknown(p.a_source)) begin
+        item.malformed=1; item.reason="unknown A source"; publish(item);
+      end else begin
+        lane_bits=((1<<(1<<p.a_size))-1)<<p.a_address[1:0];
+        if($isunknown({p.a_opcode,p.a_size,p.a_address,p.a_mask,p.a_param,p.a_corrupt}) ||
+           !(p.a_opcode inside {0,1,4}) || p.a_param!=0 || p.a_size>2 ||
+           p.a_address%(1<<p.a_size) || (p.a_mask & ~lane_bits) ||
+           (p.a_opcode!=1 && p.a_mask!=lane_bits)) begin
+          item.malformed=1; item.reason="invalid request";
+        end
+        if((pending[p.a_source].size() || late_d[p.a_source]) &&
+           !(p.d_valid===1 && p.d_ready===1 && p.d_source===p.a_source)) begin
+          item.malformed=1; item.reason="source still outstanding";
+        end
+        pending[p.a_source].push_back(item);
+      end
     end
-    if(p.d_valid===1 && p.d_ready===1 && !$isunknown(p.d_source) && pending[p.d_source].size()) begin
-      item=pending[p.d_source].pop_front();
+    if(p.d_valid===1 && p.d_ready===1) begin
+      if(!$isunknown(p.d_source) && late_d[p.d_source]) begin
+        late_d[p.d_source]--; return;
+      end
+      if($isunknown(p.d_source) || !pending[p.d_source].size()) begin
+        item=begin_transfer("unmatched_d"); item.source=p.d_source;
+        item.malformed=1; item.reason="unmatched D source";
+      end else begin
+        item=pending[p.d_source].pop_front();
+        if(p.d_size!==item.size || p.d_opcode!==(item.opcode==4?3'd1:3'd0) ||
+           $isunknown({p.d_denied,p.d_corrupt})) begin
+          item.malformed=1; item.reason="invalid D response";
+        end
+      end
       item.reply_user=p.d_user; item.reply_size=p.d_size; item.reply_opcode=p.d_opcode;
       item.denied=p.d_denied; item.reply_corrupt=p.d_corrupt;
       item.words.push_back(p.d_data); publish(item);
