@@ -64,3 +64,10 @@ Runtime qualification remains deferred.
 Each source may have one pending request. The first eligible request in arrival order drives D. Delay counts reference cycles after posting. A stalled D beat retains its data. A readiness samples 1 ps after the falling edge, so the half period must exceed 1 ps.
 
 See [response policy and reset behavior](spec/responder.md).
+
+
+## Parameterized UVM integration
+
+AW, DW, SW and UW select address, data, source and user widths. Supply one user value per request. Optional flips are XOR masks applied after request USER encoding. An empty queue injects nothing. The direct task is exchange_with_flips. Configure both field maps for the connected device. Inspect returned, syndromes and replies in issue order.
+
+See [interface types and example](spec/typed_uvm.md).

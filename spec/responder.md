@@ -4,7 +4,7 @@ Pipelined TL-UL target with queued sources, D response routing, user and integri
 
 ## Connection
 
-Compile sim/tlul_vip.f with UVM. Use tlul_responder_if on the peer side and connect external pins by name. clk is the reference clock and rst_n is asynchronous active low. The tlul_responder component in tlul_vip_pkg is a separate active component. Do not attach another active driver to its outputs. For non-default interface parameters, call serve directly from the testbench instead of using the default-width component.
+Compile sim/tlul_vip.f with UVM. Use tlul_responder_if on the peer side and connect external pins by name. clk is the reference clock and rst_n is asynchronous active low. The tlul_responder component in tlul_vip_pkg is a separate active component. Do not attach another active driver to its outputs. For non-default widths see the parameterized UVM integration guide.
 
 ~~~systemverilog
 // In the build phase of an environment that owns a virtual interface named bus
@@ -75,3 +75,10 @@ reply_to returns zero for a foreign, duplicate, stale or unissued handle. It cop
 ### Reset and ownership
 
 Each observation is a packet snapshot with a monotonically increasing ticket and the current reset epoch. The UVM post method copies its argument. Configure flush_on_reset before service to discard pending requests and queued responses at an asserted reset during service. This includes any keyed policies, AXI read replies, UART mirror or USB endpoint queues present in this interface. Configuration tables and mapped storage remain separate. The default retains queued traffic. Direct users can call discard_queued while service is quiescent. Runtime qualification remains deferred.
+
+
+## Parameterized UVM integration
+
+AW, DW, SW and UW select address, data, source and user widths. Supply one user value per request. Optional flips are XOR masks applied after request USER encoding. An empty queue injects nothing. The direct task is exchange_with_flips. Configure both field maps for the connected device. Inspect returned, syndromes and replies in issue order.
+
+See [interface types and example](typed_uvm.md).

@@ -113,23 +113,46 @@ package tlul_profile_pkg;
   endclass
 endpackage
 
+package tlul_bus_types_pkg;
+  timeunit 1ns; timeprecision 1ps;
+  class geometry #(int AW=32,DW=64,SW=8,UW=64);
+    localparam int B=DW/8;
+    typedef struct packed {
+      logic corrupt;
+      logic [2:0] size,opcode;
+      logic [SW-1:0] source;
+      logic [B-1:0] mask;
+      logic [AW-1:0] address;
+      logic [DW-1:0] data;
+    } request_t;
+    typedef struct packed {
+      logic denied,corrupt;
+      logic [2:0] size,opcode;
+      logic [SW-1:0] source;
+      logic [DW-1:0] data;
+    } response_t;
+    typedef struct packed {
+      longint unsigned ticket;
+      request_t request;
+      logic [UW-1:0] user,syndrome;
+      bit malformed;
+    } captured_t;
+    typedef struct packed {
+      longint unsigned ticket;
+      logic [DW-1:0] data;
+      logic [UW-1:0] user,flip;
+      bit denied,corrupt;
+      int unsigned latency;
+    } reply_t;
+  endclass
+endpackage
+
 interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk,rst_n);
   timeunit 1ns; timeprecision 1ps;
   localparam int B=DW/8;
-  typedef struct packed {
-    logic corrupt;
-    logic [2:0] size,opcode;
-    logic [SW-1:0] source;
-    logic [B-1:0] mask;
-    logic [AW-1:0] address;
-    logic [DW-1:0] data;
-  } request_t;
-  typedef struct packed {
-    logic denied,corrupt;
-    logic [2:0] size,opcode;
-    logic [SW-1:0] source;
-    logic [DW-1:0] data;
-  } response_t;
+  typedef tlul_bus_types_pkg::geometry #(AW,DW,SW,UW) types_t;
+  typedef types_t::request_t request_t;
+  typedef types_t::response_t response_t;
   tlul_profile_pkg::field_map #($bits(request_t),UW) request_map=new();
   tlul_profile_pkg::field_map #($bits(response_t),UW) response_map=new();
   request_t a;
@@ -141,9 +164,16 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
   task automatic exchange(input request_t items[$],input logic[UW-1:0] users[$],
       input int unsigned budget,output response_t replies[$],
       output logic[UW-1:0] returned[$],syndromes[$],output int status);
+    logic [UW-1:0] no_flips[$];
+    exchange_with_flips(items,users,no_flips,budget,replies,returned,syndromes,status);
+  endtask
+  task automatic exchange_with_flips(input request_t items[$],input logic[UW-1:0] users[$],
+      input logic[UW-1:0] flips[$],input int unsigned budget,output response_t replies[$],
+      output logic[UW-1:0] returned[$],syndromes[$],output int status);
     int slots[bit[SW-1:0]];
     bit issued[],seen[],done,fault;
     replies.delete(); returned.delete(); syndromes.delete(); status=1;
+    if(flips.size() && flips.size()!=items.size()) return;
     if(!budget || !items.size() || users.size()!=items.size()) return;
     issued=new[items.size()]; seen=new[items.size()];
     foreach(items[i]) begin
@@ -165,7 +195,7 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
           fork
             begin
               foreach(items[i]) begin
-                a=items[i]; a_user=request_map.encode(a,users[i]); a_valid=1;
+                a=items[i]; a_user=request_map.encode(a,users[i]) ^ (flips.size()?flips[i]:'0); a_valid=1;
                 do @(posedge clk); while(a_ready!==1);
                 issued[i]=1; @(negedge clk);
               end
@@ -200,19 +230,8 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
     a_valid=0; d_ready=0;
   endtask
 
-  typedef struct packed {
-    longint unsigned ticket;
-    request_t request;
-    logic [UW-1:0] user,syndrome;
-    bit malformed;
-  } captured_t;
-  typedef struct packed {
-    longint unsigned ticket;
-    logic [DW-1:0] data;
-    logic [UW-1:0] user,flip;
-    bit denied,corrupt;
-    int unsigned latency;
-  } reply_t;
+  typedef types_t::captured_t captured_t;
+  typedef types_t::reply_t reply_t;
   mailbox #(captured_t) captured=new();
   mailbox #(reply_t) pending=new();
   bit stall_a,deny_bad_integrity=1,target_running;

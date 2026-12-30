@@ -12,4 +12,5 @@ package tlul_vip_pkg;
   `include "tlul_seq.svh"
   `include "tlul_library.svh"
   `include "tlul_responder.svh"
+  `include "tlul_wide.svh"
 endpackage
