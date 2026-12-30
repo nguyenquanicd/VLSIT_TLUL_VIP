@@ -35,3 +35,7 @@ See [source reuse, channel integrity fields and passive observation](source_pool
 ## UVM register layer
 
 See [wide register access](registers.md) for map geometry, byte enables and error handling.
+
+## Explicit ordering
+
+See [prerequisites, fences and byte forwarding](dependencies.md) for dependent requests within one window.

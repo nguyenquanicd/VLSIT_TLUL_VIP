@@ -28,3 +28,7 @@ See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred
 ## Scheduling and backpressure
 
 See [source reuse, masked dependencies and handshake traces](scheduling.md).
+
+## Explicit ordering
+
+See [prerequisites, fences and byte forwarding](dependencies.md) for dependent requests within one window.

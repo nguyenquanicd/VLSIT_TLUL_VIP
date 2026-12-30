@@ -91,3 +91,7 @@ See [wide register access](spec/registers.md) for map geometry, byte enables and
 ## Explicit prediction
 
 See [passive register prediction](spec/prediction.md) for wide monitor connections, byte handling and error filtering.
+
+## Explicit ordering
+
+See [prerequisites, fences and byte forwarding](spec/dependencies.md) for dependent requests within one window.

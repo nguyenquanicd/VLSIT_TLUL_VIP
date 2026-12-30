@@ -14,7 +14,26 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
   bit bypass_busy,order_overlaps;
   int unsigned max_live;
   bit ready_pattern[$];
-  int unsigned issue_order[$],completion_order[$];
+  int unsigned issue_order[$],completion_order[$],skipped[$];
+  request_t offered_items[$];
+  typedef types_t::dependency_t dependency_t;
+  dependency_t dependencies[$];
+  function bit depend(int unsigned parent,child,bit require_ok=1,
+                      int unsigned src_lane=0,dst_lane=0,bytes=0);
+    dependency_t dep;
+    if(parent>=child || child>=items.size()) return 0;
+    dep='{parent,child,src_lane,dst_lane,bytes,require_ok};
+    dependencies.push_back(dep);
+    return 1;
+  endfunction
+  // Place a fence before the first item of a new group. Call after
+  // constructing the window so every successor is represented.
+  function bit fence(int unsigned boundary,bit require_ok=0);
+    if(!boundary || boundary>=items.size()) return 0;
+    for(int j=boundary;j<items.size();j++)
+      for(int i=0;i<boundary;i++) void'(depend(i,j,require_ok));
+    return 1;
+  endfunction
   // Generate one aligned TL-UL request per chunk, with one source per
   // outstanding request. Refuse a collision before modifying the window.
   function bit append_bytes(input bit wr,input bit [AW-1:0] address,
@@ -92,6 +111,8 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     order_overlaps=src.order_overlaps;
     max_live=src.max_live;
     ready_pattern=src.ready_pattern;
+    skipped=src.skipped; dependencies=src.dependencies;
+    offered_items=src.offered_items;
     issue_order=src.issue_order;
     completion_order=src.completion_order;
     budget=src.budget;
@@ -113,6 +134,8 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     if(order_overlaps!==other.order_overlaps) return 0;
     if(max_live!==other.max_live) return 0;
     if(ready_pattern!==other.ready_pattern) return 0;
+    if(dependencies!==other.dependencies || skipped!==other.skipped ||
+       offered_items!==other.offered_items) return 0;
     if(issue_order!==other.issue_order) return 0;
     if(completion_order!==other.completion_order) return 0;
     if(budget!==other.budget) return 0;
@@ -159,7 +182,8 @@ class tlul_wide_driver #(int AW=32,DW=64,SW=8,UW=64) extends uvm_driver #(tlul_w
       req.started=$time;
       vif.exchange_with_flips(req.items,req.users,req.flips,req.budget,
                               req.replies,req.returned,req.syndromes,req.status,req.source_pool_size!=0,
-                              req.bypass_busy,req.order_overlaps,req.max_live,req.ready_pattern);
+                              req.bypass_busy,req.order_overlaps,req.max_live,req.ready_pattern,req.dependencies);
+      req.offered_items=vif.offered_items; req.skipped=vif.skipped;
       req.issue_order=vif.issue_order; req.completion_order=vif.completion_order;
       req.finished=$time;
       seq_item_port.item_done();

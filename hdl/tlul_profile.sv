@@ -149,6 +149,10 @@ endpackage
 package tlul_bus_types_pkg;
   timeunit 1ns; timeprecision 1ps;
   class geometry #(int AW=32,DW=64,SW=8,UW=64);
+    typedef struct packed {
+      int unsigned parent,child,src_lane,dst_lane,bytes;
+      bit require_ok;
+    } dependency_t;
     localparam int B=DW/8;
     typedef struct packed {
       logic corrupt;
@@ -196,7 +200,9 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
     $fatal(1,"TL-UL parameters");
   bit recycle_sources=0;
   // Original request indices, appended only on successful handshakes.
-  int unsigned issue_order[$],completion_order[$];
+  typedef types_t::dependency_t dependency_t;
+  int unsigned issue_order[$],completion_order[$],skipped[$];
+  request_t offered_items[$];
   function automatic bit conflicts(input request_t before_req,after_req);
     if(before_req.source==after_req.source) return 1;
     if(before_req.opcode==4 && after_req.opcode==4) return 0;
@@ -213,21 +219,46 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
       input logic[UW-1:0] flips[$],input int unsigned budget,output response_t replies[$],
       output logic[UW-1:0] returned[$],syndromes[$],output int status,input bit allow_reuse=0,
       input bit bypass_busy=0,input bit order_overlaps=0,input int unsigned max_live=0,
-      input bit ready_pattern[$]='{});
+      input bit ready_pattern[$]='{},input dependency_t dependencies[$]='{});
+    typedef int unsigned links_t[$];
+    links_t incoming[],outgoing[];
+    bit [B-1:0] copied[];
+    bit failed[];
     int slots[bit[SW-1:0]];
     bit issued[],seen[],done,fault,recycle,any_ready;
     int head,oldest,selected,phase_idx;
     recycle=recycle_sources || allow_reuse;
-    issue_order.delete(); completion_order.delete();
+    issue_order.delete(); completion_order.delete(); skipped.delete(); offered_items.delete();
     replies.delete(); returned.delete(); syndromes.delete(); status=1;
     if(flips.size() && flips.size()!=items.size()) return;
     if(!budget || !items.size() || users.size()!=items.size()) return;
     foreach(ready_pattern[k]) any_ready|=ready_pattern[k];
     if(ready_pattern.size() && !any_ready) return;
-    issued=new[items.size()]; seen=new[items.size()];
+    issued=new[items.size()]; seen=new[items.size()]; failed=new[items.size()];
+    outgoing=new[items.size()]; incoming=new[items.size()]; copied=new[items.size()];
     foreach(items[i]) begin
       if(request_error(items[i]) || (!recycle && slots.exists(items[i].source))) return;
       slots[items[i].source]=i;
+    end
+    // Only forward dependencies are legal. Validate before offering A.
+    foreach(dependencies[k]) begin
+      dependency_t edge_spec;
+      edge_spec=dependencies[k];
+      if(edge_spec.child>=items.size() || edge_spec.parent>=edge_spec.child) return;
+      incoming[edge_spec.child].push_back(k);
+      outgoing[edge_spec.parent].push_back(k);
+      if(edge_spec.bytes) begin
+        if(items[edge_spec.parent].opcode!=4 || items[edge_spec.child].opcode==4 ||
+           edge_spec.bytes>B || edge_spec.src_lane>B-edge_spec.bytes ||
+           edge_spec.dst_lane>B-edge_spec.bytes) return;
+        for(int j=0;j<edge_spec.bytes;j++) begin
+          int lane;
+          lane=edge_spec.dst_lane+j;
+          if(!items[edge_spec.parent].mask[edge_spec.src_lane+j] ||
+             !items[edge_spec.child].mask[lane] || copied[edge_spec.child][lane]) return;
+          copied[edge_spec.child][lane]=1;
+        end
+      end
     end
     repeat(items.size()) begin
       replies.push_back('x); returned.push_back('x); syndromes.push_back('x);
@@ -247,6 +278,8 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
                 bit blocked;
                 if(issued[i]) continue;
                 blocked=slots.exists(items[i].source);
+                for(int m=0;m<incoming[i].size();m++)
+                  if(!seen[dependencies[incoming[i][m]].parent]) blocked=1;
                 // A bypass must respect unissued predecessors as well as
                 // live ones. Compare byte masks within the bus word.
                 if(!blocked && (bypass_busy || order_overlaps)) begin
@@ -258,6 +291,13 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
                 end
                 if(!blocked) begin
                   selected=i; a=items[i];
+                  // Merge only successful reads before computing integrity.
+                  for(int m=0;m<incoming[i].size();m++) begin
+                    dependency_t dep;
+                    dep=dependencies[incoming[i][m]];
+                    for(int j=0;j<dep.bytes;j++)
+                      a.data[8*(dep.dst_lane+j)+:8]=replies[dep.parent].data[8*(dep.src_lane+j)+:8];
+                  end
                   a_user=request_map.encode(a,users[i]) ^ (flips.size()?flips[i]:'0);
                   break;
                 end
@@ -270,22 +310,47 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
             if(rst_n!==1) break;
             // Register A first so a zero-latency D can retire it immediately.
             if(a_valid && a_ready===1) begin
+              offered_items.push_back(a);
               slots[a.source]=selected;
               issued[selected]=1; issue_order.push_back(selected); selected=-1;
             end
             if(d_ready && d_valid===1) begin
               int i;
+              links_t retire;
               if($isunknown(d.source) || !slots.exists(d.source)) begin fault=1; break; end
               i=slots[d.source]; slots.delete(d.source);
               seen[i]=1; completion_order.push_back(i);
               replies[i]=d; returned[i]=d_user;
               syndromes[i]=response_map.syndrome(d,d_user);
               if(syndromes[i]!==0 || d.denied!==0 || d.corrupt!==0 ||
-                 d.opcode!==(items[i].opcode==4?3'd1:3'd0) || d.size!==items[i].size) status=2;
+                 d.opcode!==(items[i].opcode==4?3'd1:3'd0) || d.size!==items[i].size) begin
+                failed[i]=1; status=2;
+              end
+              // Propagate failed prerequisites at the D handshake, even
+              // if no more A scheduling cycles remain in the budget.
+              retire.push_back(i);
+              while(retire.size()) begin
+                int unsigned parent;
+                parent=retire.pop_front();
+                for(int m=0;m<outgoing[parent].size();m++) begin
+                  dependency_t dep;
+                  bit cancel;
+                  dep=dependencies[outgoing[parent][m]];
+                  if(seen[dep.child]) continue;
+                  cancel=failed[parent] && (dep.require_ok || dep.bytes!=0);
+                  for(int j=0;j<dep.bytes;j++)
+                    if($isunknown(replies[parent].data[8*(dep.src_lane+j)+:8])) cancel=1;
+                  if(cancel) begin
+                    issued[dep.child]=1; seen[dep.child]=1; failed[dep.child]=1;
+                    skipped.push_back(dep.child); status=2;
+                    retire.push_back(dep.child);
+                  end
+                end
+              end
             end
             if(ready_pattern.size()) phase_idx=(phase_idx+1)%ready_pattern.size();
             @(negedge clk);
-            if(completion_order.size()==items.size()) begin done=1; break; end
+            if(completion_order.size()+skipped.size()==items.size()) begin done=1; break; end
           end
           if(fault) @(negedge clk);
         end

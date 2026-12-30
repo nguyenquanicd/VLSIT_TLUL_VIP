@@ -48,3 +48,7 @@ Only static compilation has been performed. Runtime qualification remains pendin
 ## Scheduling and backpressure
 
 See [source reuse, masked dependencies and handshake traces](scheduling.md).
+
+## Explicit ordering
+
+See [prerequisites, fences and byte forwarding](dependencies.md) for dependent requests within one window.

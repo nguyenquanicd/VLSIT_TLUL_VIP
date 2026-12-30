@@ -4,7 +4,7 @@ Use the following command fields on tlul_wide_seq. Direct calls to exchange_with
 
 * Set source_pool_size on the command to permit ID reuse, or allow_reuse for direct calls. A source stays busy through its D handshake, including denial or an integrity error.
 * Set bypass_busy to select the earliest eligible request, skipping a blocked head. A candidate waits for all earlier unfinished requests with the same source or a conflicting byte mask. This includes predecessors still waiting to issue. Two reads of the same word can proceed on distinct IDs. A write conflicts when any enabled byte overlaps within the same bus word.
-* Set order_overlaps alone to wait for these dependencies without changing issue order. Bypass always enables the conflict checks. Use separate windows for device ordering, aliased addresses or data-dependent operations. The scheduler only sees the supplied addresses and masks.
+* Set order_overlaps alone to wait for these dependencies without changing issue order. Bypass always enables the conflict checks. Use explicit dependencies for device ordering, aliases or read-to-write forwarding. Automatic overlap detection only sees supplied addresses and masks.
 * max_live caps accepted requests awaiting responses. Zero removes this extra cap. Once offered, the A payload and USER stay fixed until acceptance or an interrupted window.
 * ready_pattern repeats on D from the first offered cycle of each exchange. A one asserts ready. An empty queue keeps it high. An all-zero pattern rejects the command. On the target, set a_ready_pattern before reset release for independent A throttling. The target snapshots the pattern per reset epoch and rejects an all-zero pattern. Capacity and stall_a still take priority. Both patterns advance on every local cycle, including idle cycles.
 
@@ -38,3 +38,7 @@ issue_order and completion_order on the interface and command list the original 
 The passive wide monitor reports a_wait and d_wait as consecutive valid cycles without a handshake immediately before acceptance. changed_a and changed_d flag changes to payload or USER during that interval. They are observations independent of malformed framing and syndromes. Dropping valid ends that channel's interval.
 
 The budget counts full sampled bus cycles. A last-cycle D handshake can finish the window. An accepted error retires its dependency and sets status 2. Reset, timeout or association failure ends the exchange. Runtime qualification is pending.
+
+## Explicit ordering
+
+See [prerequisites, fences and byte forwarding](dependencies.md) for dependent requests within one window.
