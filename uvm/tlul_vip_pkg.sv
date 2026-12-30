@@ -4,6 +4,7 @@ package tlul_vip_pkg;
   `include "uvm_macros.svh"
   `include "tlul_item.svh"
   `include "tlul_cfg.svh"
+  `include "tlul_services.svh"
   `include "tlul_driver.svh"
   `include "tlul_monitor.svh"
   `include "tlul_coverage.svh"

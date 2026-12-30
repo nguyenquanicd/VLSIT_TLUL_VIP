@@ -42,3 +42,8 @@ Observed fields include opcode, size, mask, denied, reply_corrupt, source. These
 - [uvm/tlul_monitor.svh](../uvm/tlul_monitor.svh)
 - [uvm/tlul_vip_pkg.sv](../uvm/tlul_vip_pkg.sv)
 - [uvm/seq/tlul_library.svh](../uvm/seq/tlul_library.svh)
+
+
+## Sequenced operations
+
+See [multi-step UVM operations](services.md) for command fields and an example.

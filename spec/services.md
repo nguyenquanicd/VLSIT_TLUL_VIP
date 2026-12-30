@@ -1,0 +1,28 @@
+# TLUL sequenced operations
+
+Use aligned words and up to 16 slots. Partial writes require equal-length strobes, user words and data. Inspect p_errors by source. Use tlul_window_seq for mixed operations.
+
+## Example inside a UVM task
+
+```systemverilog
+tlul_issue_window_seq s = new();
+s.command.p_write_en=0;
+s.command.p_addresses='{0,4,8};
+s.start(agent.sequencer);
+```
+
+[Service commands](../uvm/tlul_services.svh)
+
+| Sequence | Inputs | In/out | Outputs |
+|---|---|---|---|
+| tlul_issue_window_seq | p_write_en, p_addresses, p_user_bits | p_values | p_reply_user, p_errors |
+| tlul_partial_window_seq | p_addresses, p_data_words, p_user_words, p_strobes | — | p_response_user, p_errors |
+
+## Dependent operations
+
+Queue distinct tlul_item instances or the corresponding command classes (replace the final _seq with _cmd) in tlul_chain_seq.requests. The sequence locks the sequencer, clones each request and stores the completed copy in results. Override prepare_step to consume earlier results before sending the next request. first_error is zero based and defaults to −1. Set stop_on_error to zero to continue after a device error. Reset or watchdog abort always stops the chain.
+
+Each service uses the existing active driver's hooks and watchdog. Configure all arguments explicitly. Use command.completion and command.status first. Output and in/out arguments may be stale after cancellation. Inspect protocol fields for device outcomes. Sequencer ownership does not imply a continuous chip select or a bus lock.
+
+
+Runtime qualification remains deferred.

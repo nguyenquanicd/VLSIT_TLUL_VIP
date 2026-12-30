@@ -8,6 +8,7 @@ class tlul_driver extends uvm_driver #(tlul_item);
   virtual function void post_drive(tlul_item item);
   endfunction
   task run_phase(uvm_phase phase);
+    tlul_service_item service;
     bit done,reset_seen;
     tlul_window_item batch;
     cfg.vif.idle();
@@ -29,7 +30,8 @@ class tlul_driver extends uvm_driver #(tlul_item);
                 cfg.vif.a_valid=1; cfg.vif.a_opcode=7;
                 cfg.vif.tick();
                 cfg.vif.idle();
-              end else if($cast(batch,req)) drive_window(batch);
+              end else if($cast(service,req)) service.execute(cfg.vif);
+              else if($cast(batch,req)) drive_window(batch);
               else if(req.extended_mode)
                 cfg.vif.transfer_block(req.opt_addr, req.opt_opcode, req.opt_size, req.opt_source,
                                        req.words,req.masks,req.responses,req.status);

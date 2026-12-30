@@ -69,5 +69,10 @@
     "reply_corrupt",
     "source"
   ],
-  "injection": "RESERVED_OPCODE"
+  "injection": "RESERVED_OPCODE",
+  "service_sequences": [
+    "tlul_issue_window_seq",
+    "tlul_partial_window_seq",
+    "tlul_chain_seq"
+  ]
 }
