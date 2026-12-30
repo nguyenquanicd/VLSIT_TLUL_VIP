@@ -1,4 +1,4 @@
-module tlul_checker(
+interface tlul_checker(
   input logic clk,
   input logic rst_n,
   input logic a_valid,
@@ -25,4 +25,4 @@ module tlul_checker(
     a_valid && !a_ready |=> a_valid && $stable({a_address,a_opcode,a_mask,a_data})) else $error(tlul_chk_pkg::CHECK_ID);
   c_tlul_activity: cover property (@(posedge clk) disable iff (rst_n!==1'b1)
     (a_valid && a_ready) || (d_valid && d_ready));
-endmodule
+endinterface
