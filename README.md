@@ -83,3 +83,7 @@ See [source reuse, channel integrity fields and passive observation](spec/source
 ## Scheduling and backpressure
 
 See [source reuse, masked dependencies and handshake traces](spec/scheduling.md).
+
+## UVM register layer
+
+See [wide register access](spec/registers.md) for map geometry, byte enables and error handling.

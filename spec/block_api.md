@@ -48,3 +48,7 @@ See the [combined mode API](combinations.md). Runtime qualification is deferred.
 ## Ticketed multi-source TL-UL target with response integrity
 
 See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred.
+
+## UVM register layer
+
+See [wide register access](registers.md) for map geometry, byte enables and error handling.
