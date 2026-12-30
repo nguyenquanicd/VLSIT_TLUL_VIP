@@ -6,7 +6,7 @@ Use partial_window for aligned words with independent byte strobes and user fiel
 
 ## Integration limits
 
-One distinct source per in-flight request, power-of-two data widths 8–1024. Integrity placement and polynomials follow the SoC configuration.
+Use source_pool_size to recycle IDs after D completion. Each live request needs a distinct ID. Select power-of-two DW 8–1024 and map A and D integrity fields to the SoC.
 
 Use the updated sim/tlul_vip.f from the repository root with UVM compiled first. Additional standalone interfaces and modules require explicit instantiation. The default UVM agent does not automatically enable them. Run standalone tasks only while their pins have no other active driver. Provide external reset and timeout handling.
 

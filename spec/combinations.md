@@ -6,7 +6,7 @@ Instantiate tlul_mapped_if #(AW,DW,SW,UW). Configure request_map and response_ma
 
 ## Integration
 
-One distinct source per in-flight request, power-of-two data widths 8–1024. Integrity placement and polynomials follow the SoC configuration.
+Use source_pool_size to recycle IDs after D completion. Each live request needs a distinct ID. Select power-of-two DW 8–1024 and map A and D integrity fields to the SoC.
 
 Use sim/tlul_vip.f from the VIP root with the UVM library available. Instantiate optional interfaces explicitly. Assign one owner per driven signal and provide reset and a testbench timeout.
 

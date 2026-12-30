@@ -1,0 +1,46 @@
+# Source reuse and mapped integrity
+
+## Bounded source pool
+
+Set source_pool_size on tlul_wide_seq.command before calling append_bytes. A positive size selects consecutive source IDs beginning at first_source and wraps within that range. Every append starts at its specified first source. The entire pool must fit SW. Zero retains the original unique-source window.
+
+Set recycle_sources on tlul_mapped_if for direct calls or pass allow_reuse as the final exchange_with_flips argument. The UVM driver opts in automatically for a nonzero pool. The source waits for the preceding D handshake before issuing another A with the same ID. Different IDs may remain outstanding and finish in any order. Replies, USER values and syndromes stay in input order. An error response also retires its source. A busy source at the head of the queue can delay later requests. Size budget for the complete window and reset or drain the link after an interrupted transfer before reusing IDs.
+
+## Integrity maps
+
+Configure request_map and response_map before traffic. Each map covers its own packed payload. The lowest bits hold data. add_rows takes USER positions, an equally sized queue of payload masks and an optional USER-wide polarity vector indexed by absolute bit position. Each selected bit is the parity of the masked payload XOR its polarity. Unselected USER bits pass through. The call returns zero for a duplicate or occupied position, invalid width, unknown row or unknown selected polarity. No partial field is installed on failure.
+
+add_parity(offset,first,count,group_size,odd) partitions consecutive payload bits into groups starting at first and places their checks at successive USER positions from offset. A partial last group is allowed. Odd parity is the default. Use add_crc for CRC fields. Choose the actual rows and conventions from the connected design. The example below illustrates a custom layout.
+
+## Passive observation
+
+Create tlul_wide_monitor #(AW,DW,SW,UW) with a matching virtual interface in the UVM configuration database. Its transfers port publishes packed observation_t values. Use have_a and have_d before reading the corresponding fields. A duplicate live source or an orphan D produces a malformed one-sided record. The monitor preserves the old outstanding request on a duplicate. Reset emits one reset_abort per pending request. Same-cycle responses can have finished equal to issued. The monitor does not consume the target's captured mailbox.
+
+Inspect a_syndrome and d_syndrome independently using four-state comparisons. A nonzero syndrome, a target denial and malformed framing are different observations. Keep the original payload and both USER vectors when diagnosing a fault.
+
+## Example
+
+The 64-bit bus below carries twelve aligned reads using four source IDs. The target policy must answer accepted requests without waiting for all twelve.
+
+~~~systemverilog
+  import tlul_vip_pkg::*;
+  typedef tlul_bus_types_pkg::geometry #(32,64,2,32) types_t;
+  typedef virtual tlul_mapped_if #(32,64,2,32) bus_t;
+  task automatic configure_and_read(bus_t bus,tlul_wide_source #(32,64,2,32) src);
+    tlul_wide_seq #(32,64,2,32) seq=new();
+    int unsigned positions[$]='{14,19};
+    types_t::request_t rows[$],mask;
+    logic [7:0] bytes[$];
+    mask='0; mask.address='1; rows.push_back(mask);
+    mask='0; mask.source='1; mask.opcode='1; rows.push_back(mask);
+    if(!bus.request_map.add_rows(positions,rows)) $fatal(1,"A map");
+    if(!bus.request_map.add_parity(0,0,64,8)) $fatal(1,"A data");
+    if(!bus.response_map.add_parity(8,0,64,8)) $fatal(1,"D data");
+    repeat(96) bytes.push_back(0);
+    seq.command.source_pool_size=4;
+    if(!seq.command.append_bytes(0,32'h100,0,bytes)) $fatal(1,"Read range");
+    seq.start(src.sequencer);
+  endtask
+~~~
+
+Only static compilation has been performed. Runtime qualification remains pending.

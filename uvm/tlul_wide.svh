@@ -9,6 +9,8 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
   request_t items[$];
   logic [UW-1:0] users[$],flips[$],returned[$],syndromes[$];
   response_t replies[$];
+  // A nonzero pool permits recycling through the mapped driver.
+  int unsigned source_pool_size;
   // Generate one aligned TL-UL request per chunk, with one source per
   // outstanding request. Refuse a collision before modifying the window.
   function bit append_bytes(input bit wr,input bit [AW-1:0] address,
@@ -16,16 +18,20 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
       input logic [UW-1:0] user='0,input logic [UW-1:0] flip='0);
     bit [AW:0] cursor;
     bit [SW:0] tag;
+    int unsigned next_in_pool;
     bit used[bit[SW-1:0]];
     request_t proposed[$];
     int unsigned consumed,width,sz,lane;
     if(!bytes.size() || users.size()!=items.size() || (flips.size() && flips.size()!=items.size()))
       return 0;
+    if(source_pool_size && ((SW+33)'(first_source)+source_pool_size-1)>{SW{1'b1}})
+      return 0;
+    next_in_pool=0;
     foreach(items[i]) used[items[i].source]=1;
     cursor=address; tag=first_source; consumed=0;
     while(consumed<bytes.size()) begin
       request_t op;
-      if(cursor[AW] || tag[SW] || used.exists(tag[SW-1:0])) return 0;
+      if(cursor[AW] || tag[SW] || (!source_pool_size && used.exists(tag[SW-1:0]))) return 0;
       width=1; sz=0;
       while(width<DW/8 && cursor%(2*width)==0 && consumed+2*width<=bytes.size() &&
             sz<AW) begin width*=2; sz++; end
@@ -36,7 +42,11 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
         if(wr) op.data[8*(lane+k)+:8]=bytes[consumed+k];
       end
       proposed.push_back(op);
-      tag++; cursor+=width; consumed+=width;
+      tag++; next_in_pool++;
+      if(source_pool_size && next_in_pool==source_pool_size) begin
+        next_in_pool=0; tag=first_source;
+      end
+      cursor+=width; consumed+=width;
     end
     if(!flips.size()) repeat(items.size()) flips.push_back('0);
     foreach(proposed[i]) begin
@@ -73,6 +83,7 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     replies=src.replies;
     returned=src.returned;
     syndromes=src.syndromes;
+    source_pool_size=src.source_pool_size;
     budget=src.budget;
     status=src.status;
     started=src.started;
@@ -87,6 +98,7 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     if(replies!==other.replies) return 0;
     if(returned!==other.returned) return 0;
     if(syndromes!==other.syndromes) return 0;
+    if(source_pool_size!==other.source_pool_size) return 0;
     if(budget!==other.budget) return 0;
     if(status!==other.status) return 0;
     return 1;
@@ -130,7 +142,7 @@ class tlul_wide_driver #(int AW=32,DW=64,SW=8,UW=64) extends uvm_driver #(tlul_w
       seq_item_port.get_next_item(req);
       req.started=$time;
       vif.exchange_with_flips(req.items,req.users,req.flips,req.budget,
-                              req.replies,req.returned,req.syndromes,req.status);
+                              req.replies,req.returned,req.syndromes,req.status,req.source_pool_size!=0);
       req.finished=$time;
       seq_item_port.item_done();
     end
@@ -230,5 +242,83 @@ class tlul_wide_target #(int AW=32,DW=64,SW=8,UW=64) extends uvm_component;
         issued.delete();
       end
     join
+  endtask
+endclass
+
+// Passive, by-value transactions. No ownership of target mailboxes.
+class tlul_wide_monitor #(int AW=32,DW=64,SW=8,UW=64) extends uvm_monitor;
+  typedef tlul_wide_monitor #(AW,DW,SW,UW) self_t;
+  typedef virtual tlul_mapped_if #(AW,DW,SW,UW) vif_t;
+  typedef tlul_bus_types_pkg::geometry #(AW,DW,SW,UW) types_t;
+  typedef struct packed {
+    types_t::request_t request;
+    types_t::response_t response;
+    logic [UW-1:0] a_user,d_user,a_syndrome,d_syndrome;
+    bit have_a,have_d,reset_abort,malformed;
+    longint unsigned issued,finished;
+  } observation_t;
+  `uvm_component_param_utils(self_t)
+  vif_t vif;
+  uvm_analysis_port #(observation_t) transfers;
+  protected observation_t outstanding[bit[SW-1:0]];
+  protected longint unsigned cycle_count;
+
+  function new(string name,uvm_component parent);
+    super.new(name,parent);
+    transfers=new("transfers",this);
+  endfunction
+  virtual function void build_phase(uvm_phase phase);
+    super.build_phase(phase);
+    if(!uvm_config_db #(vif_t)::get(this,"","vif",vif))
+      `uvm_fatal("VIF","Missing mapped TL-UL interface")
+  endfunction
+  protected function void observe_a();
+    observation_t entry;
+    entry='0;
+    entry.have_a=1; entry.issued=cycle_count;
+    entry.request=vif.a; entry.a_user=vif.a_user;
+    entry.a_syndrome=vif.request_map.syndrome(vif.a,vif.a_user);
+    entry.malformed=vif.request_error(vif.a);
+    if($isunknown(vif.a.source) || outstanding.exists(vif.a.source)) begin
+      entry.malformed=1; entry.finished=cycle_count;
+      transfers.write(entry);
+    end else outstanding[vif.a.source]=entry;
+  endfunction
+  protected function void observe_d();
+    observation_t entry;
+    entry='0;
+    if(!$isunknown(vif.d.source) && outstanding.exists(vif.d.source)) begin
+      entry=outstanding[vif.d.source];
+      outstanding.delete(vif.d.source);
+      entry.malformed|=vif.d.size!==entry.request.size ||
+         vif.d.opcode!==(entry.request.opcode==4?3'd1:3'd0);
+    end else entry.malformed=1;
+    entry.have_d=1; entry.finished=cycle_count;
+    entry.response=vif.d; entry.d_user=vif.d_user;
+    entry.d_syndrome=vif.response_map.syndrome(vif.d,vif.d_user);
+    transfers.write(entry);
+  endfunction
+  task run_phase(uvm_phase phase);
+    bit take_a,take_d,retire_first;
+    forever begin
+      @(posedge vif.clk or negedge vif.rst_n);
+      cycle_count++;
+      if(vif.rst_n!==1) begin
+        foreach(outstanding[k]) begin
+          outstanding[k].reset_abort=1; outstanding[k].finished=cycle_count;
+          transfers.write(outstanding[k]);
+        end
+        outstanding.delete();
+        continue;
+      end
+      take_a=vif.a_valid===1 && vif.a_ready===1;
+      take_d=vif.d_valid===1 && vif.d_ready===1;
+      // Retire an older operation before source reuse. For a combinational
+      // response with no predecessor, capture the request first.
+      retire_first=take_d && !$isunknown(vif.d.source) && outstanding.exists(vif.d.source);
+      if(retire_first) observe_d();
+      if(take_a) observe_a();
+      if(take_d && !retire_first) observe_d();
+    end
   endtask
 endclass

@@ -74,6 +74,39 @@ package tlul_profile_pkg;
       if(index<0 || index>=USER) $fatal(1,"Field index");
       rows[index]=mask; invert[index]=inv; used[index]=1;
     endfunction
+    // Arbitrary USER bit positions and payload masks. Validate the entire
+    // proposed field before committing any of its rows.
+    function bit add_rows(input int unsigned positions[$],input message_t masks[$],
+                          input user_t polarity='0);
+      bit [USER-1:0] reserved;
+      reserved=used;
+      if(!positions.size() || positions.size()!=masks.size()) return 0;
+      foreach(positions[i]) begin
+        if(positions[i]>=USER || reserved[positions[i]] ||
+           $isunknown(masks[i]) || $isunknown(polarity[positions[i]])) return 0;
+        reserved[positions[i]]=1;
+      end
+      foreach(positions[i]) set_row(positions[i],masks[i],polarity[positions[i]]);
+      return 1;
+    endfunction
+
+    function bit add_parity(input int unsigned offset,first,count,group_size,
+                            input bit odd=1);
+      int unsigned positions[$],n;
+      message_t masks[$],row;
+      if(!count || !group_size || first>=PAYLOAD || count>PAYLOAD-first ||
+         offset>=USER) return 0;
+      n=(count-1)/group_size+1;
+      if(n>USER-offset) return 0;
+      for(int i=0;i<n;i++) begin
+        positions.push_back(offset+i); row='0;
+        for(int k=i*group_size;k<count && k-i*group_size<group_size;k++)
+          row[first+k]=1;
+        masks.push_back(row);
+      end
+      return add_rows(positions,masks,odd?'1:'0);
+    endfunction
+
     function void add_crc(input int offset,width,lsb,count,
         input user_t polynomial,seed,xor_out,input bit reflected);
       user_t state,bias;
@@ -161,6 +194,7 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
   logic a_valid=0,a_ready,d_valid,d_ready=0;
   initial if(DW<8 || DW>1024 || (DW&(DW-1)) || AW<1 || SW<1 || UW<1)
     $fatal(1,"TL-UL parameters");
+  bit recycle_sources=0;
   task automatic exchange(input request_t items[$],input logic[UW-1:0] users[$],
       input int unsigned budget,output response_t replies[$],
       output logic[UW-1:0] returned[$],syndromes[$],output int status);
@@ -169,24 +203,20 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
   endtask
   task automatic exchange_with_flips(input request_t items[$],input logic[UW-1:0] users[$],
       input logic[UW-1:0] flips[$],input int unsigned budget,output response_t replies[$],
-      output logic[UW-1:0] returned[$],syndromes[$],output int status);
+      output logic[UW-1:0] returned[$],syndromes[$],output int status,input bit allow_reuse=0);
     int slots[bit[SW-1:0]];
-    bit issued[],seen[],done,fault;
+    bit issued[],seen[],done,fault,recycle;
+    recycle=recycle_sources || allow_reuse;
     replies.delete(); returned.delete(); syndromes.delete(); status=1;
     if(flips.size() && flips.size()!=items.size()) return;
     if(!budget || !items.size() || users.size()!=items.size()) return;
     issued=new[items.size()]; seen=new[items.size()];
     foreach(items[i]) begin
-      logic [B-1:0] lanes;
-      int bytes;
-      bytes=1<<items[i].size; lanes='0;
-      if($isunknown(items[i].source) || slots.exists(items[i].source) ||
-         !(items[i].opcode inside {0,1,4}) || bytes>B || items[i].address%bytes) return;
-      for(int k=0;k<bytes;k++) lanes[items[i].address%B+k]=1;
-      if((items[i].mask & ~lanes)!==0 || (items[i].opcode!=1 && items[i].mask!==lanes)) return;
+      if(request_error(items[i]) || (!recycle && slots.exists(items[i].source))) return;
       slots[items[i].source]=i;
       replies.push_back('x); returned.push_back('x); syndromes.push_back('x);
     end
+    slots.delete();
     status=0;
     fork begin
       fork
@@ -195,6 +225,10 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
           fork
             begin
               foreach(items[i]) begin
+                a_valid=0;
+                while(slots.exists(items[i].source) && !seen[slots[items[i].source]])
+                  @(negedge clk);
+                slots[items[i].source]=i;
                 a=items[i]; a_user=request_map.encode(a,users[i]) ^ (flips.size()?flips[i]:'0); a_valid=1;
                 do @(posedge clk); while(a_ready!==1);
                 issued[i]=1; @(negedge clk);
@@ -242,7 +276,7 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
     int bytes;
     if($isunknown({item.address,item.size,item.mask,item.source,item.opcode})) return 1;
     bytes=1<<item.size; lanes=0;
-    if(bytes>B || item.address%bytes || !(item.opcode inside {0,1,4})) return 1;
+    if(bytes>B || item.size>AW || item.address%bytes || !(item.opcode inside {0,1,4})) return 1;
     for(int j=0;j<bytes;j++) lanes[item.address%B+j]=1;
     return (item.mask & ~lanes)!=0 || (item.opcode!=1 && item.mask!=lanes);
   endfunction

@@ -26,7 +26,7 @@ Pipelined TL-UL target with queued sources, D response routing, user and integri
 
 Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
 
-**Current limits** — One distinct source per in-flight request, power-of-two data widths 8–1024. Integrity placement and polynomials follow the SoC configuration.
+**Current limits** — Use source_pool_size to recycle IDs after D completion. Each live request needs a distinct ID. Select power-of-two DW 8–1024 and map A and D integrity fields to the SoC.
 
 
 ## Extended profile
@@ -74,3 +74,8 @@ See [multi-step UVM operations](spec/services.md) for command fields and an exam
 AW, DW, SW and UW select address, data, source and user widths. Supply one user value per request. Optional flips are XOR masks applied after request USER encoding. An empty queue injects nothing. The direct task is exchange_with_flips. Configure both field maps for the connected device. Inspect returned, syndromes and replies in issue order.
 
 See [interface types and example](spec/typed_uvm.md).
+
+
+## Mapped TL-UL windows
+
+See [source reuse, channel integrity fields and passive observation](spec/source_pool.md).

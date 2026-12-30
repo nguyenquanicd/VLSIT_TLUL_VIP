@@ -10,7 +10,7 @@ Use command.budget to bound the entire window. Status 0 means completion, 1 inva
 
 Call command.append_bytes(wr,address,tag,bytes) before starting a sequence. Read placeholders set the length. Use a fresh command for a new window. Save the initial queue size and number of appended entries. After a successful read, command.read_bytes(first,count,bytes) extracts those entries in increasing byte order. Both helpers return a success bit. Data is placed in little-endian lanes and the helpers avoid accessing adjacent bytes.
 
-The tag is the first source. Each aligned chunk uses the next source in items. Insufficient tag space, source collisions and address overflow reject the append before changing the window. Optional user and flip arguments apply to every generated chunk.
+The tag is the first source. With the default source_pool_size of zero, each aligned chunk uses the next source in items. Insufficient tag space, source collisions and address overflow reject the append before changing the window. Optional user and flip arguments apply to every generated chunk.
 
 ## Integration example
 
@@ -49,3 +49,8 @@ endfunction
 ~~~
 
 The example is a compilation reference. Runtime qualification is deferred.
+
+
+## Mapped TL-UL windows
+
+See [source reuse, channel integrity fields and passive observation](source_pool.md).

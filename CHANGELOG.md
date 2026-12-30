@@ -71,3 +71,8 @@ See [response policy and reset behavior](spec/responder.md).
 AW, DW, SW and UW select address, data, source and user widths. Supply one user value per request. Optional flips are XOR masks applied after request USER encoding. An empty queue injects nothing. The direct task is exchange_with_flips. Configure both field maps for the connected device. Inspect returned, syndromes and replies in issue order.
 
 See [interface types and example](spec/typed_uvm.md).
+
+
+## Mapped TL-UL windows
+
+See [source reuse, channel integrity fields and passive observation](spec/source_pool.md).

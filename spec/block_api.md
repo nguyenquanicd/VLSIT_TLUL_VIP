@@ -22,7 +22,7 @@ The initial single-role scope is extended below. This is an unqualified source e
 
 TL-UL queued sources and user-field transport. Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
 
-One distinct source per in-flight request, power-of-two data widths 8–1024. Integrity placement and polynomials follow the SoC configuration. See [responder usage](responder.md).
+Use source_pool_size to recycle IDs after D completion. Each live request needs a distinct ID. Select power-of-two DW 8–1024 and map A and D integrity fields to the SoC. See [responder usage](responder.md).
 
 
 ## Extended profile

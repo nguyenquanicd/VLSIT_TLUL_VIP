@@ -3,7 +3,7 @@
   "tag": "tlul",
   "protocol": "TileLink-UL",
   "scope": "Get, PutFullData and PutPartialData with 1/2/4-byte sizes, masks, source IDs and D response capture",
-  "deferred": "One distinct source per in-flight request, power-of-two data widths 8\u20131024. Integrity placement and polynomials follow the SoC configuration.",
+  "deferred": "Use source_pool_size to recycle IDs after D completion. Each live request needs a distinct ID. Select power-of-two DW 8\u20131024 and map A and D integrity fields to the SoC.",
   "outputs": {
     "a_valid": 1,
     "a_opcode": 3,

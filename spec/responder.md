@@ -22,7 +22,7 @@ Set reply.side[0] for D user bits. Reply code bits 0 and 1 select denied and cor
 
 ## Limits
 
-One distinct source per in-flight request, power-of-two data widths 8–1024. Integrity placement and polynomials follow the SoC configuration. See [extension API](extensions.md) for details. No qualification results.
+Use source_pool_size to recycle IDs after D completion. Each live request needs a distinct ID. Select power-of-two DW 8–1024 and map A and D integrity fields to the SoC. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 

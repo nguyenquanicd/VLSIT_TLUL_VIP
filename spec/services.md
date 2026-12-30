@@ -26,3 +26,8 @@ Each service uses the existing active driver's hooks and watchdog. Configure all
 
 
 Runtime qualification remains deferred.
+
+
+## Mapped TL-UL windows
+
+See [source reuse, channel integrity fields and passive observation](source_pool.md).
