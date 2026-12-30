@@ -24,3 +24,8 @@ Design reference — TileLink 1.8.1 TL-UL and project user extension. Runtime qu
 ## Mixed TL-UL operations and configurable wide integrity fields
 
 See the [combined mode API](combinations.md). Runtime qualification is deferred.
+
+
+## Ticketed multi-source TL-UL target with response integrity
+
+See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred.

@@ -29,3 +29,8 @@ See the [advanced mode API and configuration](modes.md). Runtime qualification i
 ## Mixed TL-UL operations and configurable wide integrity fields
 
 See the [combined mode API](combinations.md). Runtime qualification is deferred.
+
+
+## Ticketed multi-source TL-UL target with response integrity
+
+See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred.

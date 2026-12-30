@@ -199,4 +199,90 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
     if(fault) status=5; else if(!done) status=rst_n===1?3:4;
     a_valid=0; d_ready=0;
   endtask
+
+  typedef struct packed {
+    longint unsigned ticket;
+    request_t request;
+    logic [UW-1:0] user,syndrome;
+    bit malformed;
+  } captured_t;
+  typedef struct packed {
+    longint unsigned ticket;
+    logic [DW-1:0] data;
+    logic [UW-1:0] user,flip;
+    bit denied,corrupt;
+    int unsigned latency;
+  } reply_t;
+  mailbox #(captured_t) captured=new();
+  mailbox #(reply_t) pending=new();
+  bit stall_a,deny_bad_integrity=1,target_running;
+  int unsigned capacity=16;
+  longint unsigned next_ticket=1,discarded_replies=0;
+  function automatic bit request_error(request_t item);
+    logic [B-1:0] lanes;
+    int bytes;
+    if($isunknown({item.address,item.size,item.mask,item.source,item.opcode})) return 1;
+    bytes=1<<item.size; lanes=0;
+    if(bytes>B || item.address%bytes || !(item.opcode inside {0,1,4})) return 1;
+    for(int j=0;j<bytes;j++) lanes[item.address%B+j]=1;
+    return (item.mask & ~lanes)!=0 || (item.opcode!=1 && item.mask!=lanes);
+  endfunction
+  task automatic target_epoch();
+    typedef longint unsigned tag_t;
+    captured_t outstanding[tag_t],q;
+    tag_t sources[bit[SW-1:0]],current,schedule[$],t;
+    reply_t replies[tag_t],r;
+    forever begin
+      @(negedge clk);
+      a_ready=!stall_a && outstanding.num()<capacity;
+      while(pending.try_get(r)) begin
+        t=r.ticket;
+        if(!outstanding.exists(t) || replies.exists(t)) begin discarded_replies++; continue; end
+        replies[t]=r; schedule.push_back(t);
+      end
+      for(int j=0;j<schedule.size();j++) begin
+        t=schedule[j];
+        if(replies[t].latency) begin replies[t].latency--; continue; end
+        if(d_valid) continue;
+        current=t; q=outstanding[t]; r=replies[t]; schedule.delete(j); j--;
+        d.source=q.request.source; d.size=q.request.size;
+        d.opcode=q.request.opcode==4?1:0;
+        d.denied=r.denied || q.malformed || (deny_bad_integrity && q.syndrome!==0);
+        d.corrupt=d.opcode==1 && (d.denied || r.corrupt);
+        d.data=d.opcode==1?r.data:'0;
+        d_user=response_map.encode(d,r.user)^r.flip;
+        d_valid=1;
+      end
+      @(posedge clk);
+      if(d_valid && d_ready===1) begin
+        if(sources.exists(d.source) && sources[d.source]==current) sources.delete(d.source);
+        outstanding.delete(current); replies.delete(current); d_valid<=0;
+      end
+      if(a_valid===1 && a_ready) begin
+        q.ticket=next_ticket++; q.request=a; q.user=a_user;
+        q.syndrome=request_map.syndrome(a,a_user);
+        q.malformed=request_error(a) || sources.exists(a.source);
+        if(!q.malformed) sources[a.source]=q.ticket;
+        outstanding[q.ticket]=q; captured.put(q);
+      end
+    end
+  endtask
+  task automatic target();
+    captured_t q; reply_t r;
+    if(target_running) $fatal(1,"Target already started");
+    target_running=1;
+    forever begin
+      a_ready=0; d_valid=0; d='0; d_user='0;
+      wait(rst_n===1);
+      fork begin
+        fork
+          target_epoch();
+          wait(rst_n!==1);
+        join_any
+        disable fork;
+      end join
+      while(captured.try_get(q)) begin end
+      while(pending.try_get(r)) discarded_replies++;
+    end
+  endtask
 endinterface

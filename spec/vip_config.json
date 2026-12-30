@@ -47,5 +47,7 @@
   "extensions": "Concurrent partial writes and configurable integrity generation",
   "profile": "TL-UL user-field packing and configurable integrity codes",
   "advanced_modes": "Polynomial generation of integrity matrices",
-  "combinations": "Mixed TL-UL operations and configurable wide integrity fields"
+  "combinations": "Mixed TL-UL operations and configurable wide integrity fields",
+  "peer_features": "Ticketed multi-source TL-UL target with response integrity",
+  "peer_constraints": "Reset cancels pending work. deny_bad_integrity defaults on. Use one consumer of captured per target."
 }
