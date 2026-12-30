@@ -25,4 +25,8 @@ interface tlul_checker(
     a_valid && !a_ready |=> a_valid && $stable({a_address,a_opcode,a_mask,a_data})) else $error(tlul_chk_pkg::CHECK_ID);
   c_tlul_activity: cover property (@(posedge clk) disable iff (rst_n!==1'b1)
     (a_valid && a_ready) || (d_valid && d_ready));
-endinterface
+  a_tlul_002: assert property (@(posedge clk) disable iff (rst_n!==1'b1)
+     (a_valid) |-> (a_opcode inside {0,1,4})) else $error(tlul_chk_pkg::FAULT_ID);
+   c_tlul_fault_condition: cover property (@(posedge clk) disable iff (rst_n!==1'b1)
+     (a_valid));
+ endinterface

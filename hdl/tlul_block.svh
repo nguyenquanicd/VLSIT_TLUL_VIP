@@ -99,3 +99,51 @@ task automatic partial_window(input logic [31:0] addresses[$],data_words[$],user
     end
   join
 endtask
+
+
+// Each slot owns one source until the corresponding D handshake.
+task automatic mixed_window(input logic [31:0] addresses[$],users[$],
+    input bit [2:0] ops[$],sizes[$],input bit [3:0] lane_masks[$],
+    inout logic [31:0] values[$],output logic [31:0] replies[$],output bit [15:0] errors);
+  int n;
+  bit [15:0] seen;
+  n=addresses.size(); errors=0; seen=0; replies.delete();
+  if(!n || n>16 || n!=users.size() || n!=ops.size() || n!=sizes.size() ||
+     n!=lane_masks.size() || n!=values.size()) $fatal(1,"TL mixed window dimensions");
+  foreach(addresses[i]) begin
+    int lanes;
+    lanes=((1<<(1<<sizes[i]))-1)<<addresses[i][1:0];
+    if(!(ops[i] inside {0,1,4}) || sizes[i]>2 || addresses[i]%(1<<sizes[i]) ||
+       ((ops[i]==1)?((lane_masks[i]&~lanes)!=0):(lane_masks[i]!=lanes)))
+      $fatal(1,"TL invalid operation at slot %0d",i);
+    replies.push_back('x);
+  end
+  tick();
+  fork
+    begin
+      a_param=0; a_corrupt=0;
+      for(int j=0;j<n;j++) begin
+        a_valid=1; a_opcode=ops[j]; a_source=j; a_address=addresses[j];
+        a_user=users[j]; a_size=sizes[j]; a_mask=lane_masks[j]; a_data=ops[j]==4?0:values[j];
+        do sample_edge(); while(a_ready!==1);
+        tick(); a_valid=0;
+      end
+      a_user=0;
+    end
+    begin
+      d_ready=1;
+      repeat(n) begin
+        int slot_id;
+        do sample_edge(); while(d_valid!==1);
+        slot_id=d_source;
+        if($isunknown(d_source) || slot_id>=n || seen[slot_id]) $fatal(1,"TL invalid response source");
+        seen[slot_id]=1;
+        replies[slot_id]=d_user;
+        errors[slot_id]=d_denied!==0 || d_corrupt!==0 || d_size!==sizes[slot_id] ||
+          d_opcode!==(ops[slot_id]==4?3'd1:3'd0);
+        if(ops[slot_id]==4) values[slot_id]=d_data;
+      end
+      tick(); d_ready=0;
+    end
+  join
+endtask

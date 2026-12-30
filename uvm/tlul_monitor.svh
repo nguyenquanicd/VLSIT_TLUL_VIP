@@ -124,7 +124,7 @@ class tlul_monitor extends uvm_monitor;
   tlul_cfg cfg;
   uvm_analysis_port #(tlul_sample) samples;
   typedef tlul_transfer transfer_t;
-  uvm_analysis_port #(transfer_t) transfers;
+  uvm_analysis_port #(transfer_t) transfers,internal_ap;
   uvm_analysis_port #(int unsigned) outstanding_ap;
   bit in_reset=1;
   int unsigned outstanding;
@@ -151,6 +151,7 @@ class tlul_monitor extends uvm_monitor;
     item.finished=$time; outstanding=active_items.size();
     if(item.aborted_by_reset) item.reason="reset";
     else if(item.malformed && !item.reason.len()) item.reason="framing";
+    internal_ap.write(item);
     post_observe(item);
     if(cfg.trace_en) `uvm_info("OBSERVED",item.convert2string(),UVM_MEDIUM)
     if(cfg.en_monitor_ap) transfers.write(item);
@@ -167,6 +168,7 @@ class tlul_monitor extends uvm_monitor;
   endfunction
   function new(string name,uvm_component parent);
     super.new(name,parent); transfers=new("transfers",this);
+    internal_ap=new("internal_ap",this);
     outstanding_ap=new("outstanding_ap",this); samples=new("samples",this);
   endfunction
   task run_phase(uvm_phase phase);

@@ -9,5 +9,6 @@ package tlul_vip_pkg;
   `include "tlul_coverage.svh"
   `include "tlul_agent.svh"
   `include "tlul_seq.svh"
+  `include "tlul_library.svh"
   `include "tlul_responder.svh"
 endpackage

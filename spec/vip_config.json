@@ -51,5 +51,23 @@
   "peer_features": "Ticketed multi-source TL-UL target with response integrity",
   "peer_constraints": "Reset cancels pending work. deny_bad_integrity defaults on. Use one consumer of captured per target.",
   "decoder": "TL-UL request and reply correlation",
-  "decoder_config": "Use the base 32-bit link. Wider mapped interfaces expose target tickets."
+  "decoder_config": "Use the base 32-bit link. Wider mapped interfaces expose target tickets.",
+  "stimulus_classes": [
+    "tlul_block_seq",
+    "tlul_get_seq",
+    "tlul_put_full_seq",
+    "tlul_put_partial_seq",
+    "tlul_byte_seq",
+    "tlul_window_seq",
+    "tlul_error_seq"
+  ],
+  "observed_coverpoints": [
+    "opcode",
+    "size",
+    "mask",
+    "denied",
+    "reply_corrupt",
+    "source"
+  ],
+  "injection": "RESERVED_OPCODE"
 }

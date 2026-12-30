@@ -9,6 +9,7 @@ class tlul_driver extends uvm_driver #(tlul_item);
   endfunction
   task run_phase(uvm_phase phase);
     bit done,reset_seen;
+    tlul_window_item batch;
     cfg.vif.idle();
     forever begin
       seq_item_port.get_next_item(req);
@@ -22,7 +23,14 @@ class tlul_driver extends uvm_driver #(tlul_item);
           do cfg.vif.tick(); while(cfg.vif.rst_n!==1);
           fork
             begin
-              if(req.extended_mode)
+              if(req.inj!=tlul_item::NO_FAULT) begin
+                cfg.vif.idle();
+                req.exp_chk_id=tlul_chk_pkg::FAULT_ID;
+                cfg.vif.a_valid=1; cfg.vif.a_opcode=7;
+                cfg.vif.tick();
+                cfg.vif.idle();
+              end else if($cast(batch,req)) drive_window(batch);
+              else if(req.extended_mode)
                 cfg.vif.transfer_block(req.opt_addr, req.opt_opcode, req.opt_size, req.opt_source,
                                        req.words,req.masks,req.responses,req.status);
               else cfg.vif.transfer(req.addr, req.data, req.write, req.result);
@@ -47,5 +55,9 @@ class tlul_driver extends uvm_driver #(tlul_item);
       post_drive(req);
       seq_item_port.item_done();
     end
+  endtask
+  virtual task drive_window(tlul_window_item q);
+    cfg.vif.mixed_window(q.addresses,q.users,q.ops,q.sizes,q.lane_masks,q.words,q.replies,q.errors);
+    if(q.errors) q.status=2;
   endtask
 endclass

@@ -4,7 +4,10 @@ class tlul_item extends uvm_sequence_item;
   rand bit [31:0] data;
   rand bit write;
   logic [31:0] result;
-  bit aborted;
+  typedef enum {NO_FAULT,RESERVED_OPCODE} injection_e;
+   injection_e inj=NO_FAULT;
+   string exp_chk_id;
+   bit aborted;
   bit extended_mode;
   logic [31:0] words[$], masks[$], responses[$];
   int unsigned status;
@@ -23,6 +26,7 @@ class tlul_item extends uvm_sequence_item;
       return;
     end
     super.do_copy(rhs);
+    inj=source.inj; exp_chk_id=source.exp_chk_id;
     addr=source.addr;
     data=source.data;
     write=source.write;
@@ -131,4 +135,40 @@ class tlul_sample extends uvm_sequence_item;
   logic [31:0] a_user,d_user;
   time stamp;
   function new(string name="tlul_sample"); super.new(name); endfunction
+endclass
+
+class tlul_window_item extends tlul_item;
+  `uvm_object_utils(tlul_window_item)
+  logic [31:0] addresses[$],users[$],replies[$];
+  bit [2:0] ops[$],sizes[$];
+  bit [3:0] lane_masks[$];
+  bit [15:0] errors;
+  function new(string name="tlul_window_item");
+    super.new(name);
+    extended_mode=1;
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    tlul_window_item src;
+    if(!$cast(src,rhs)) `uvm_fatal("WINDOW","Expected a window item")
+    super.do_copy(rhs);
+    addresses=src.addresses;
+    users=src.users;
+    ops=src.ops;
+    sizes=src.sizes;
+    lane_masks=src.lane_masks;
+    replies=src.replies;
+    errors=src.errors;
+  endfunction
+  virtual function bit do_compare(uvm_object rhs,uvm_comparer comparer);
+    tlul_window_item other;
+    if(!$cast(other,rhs) || other==null) return 0;
+    if(addresses!==other.addresses) return 0;
+    if(users!==other.users) return 0;
+    if(ops!==other.ops) return 0;
+    if(sizes!==other.sizes) return 0;
+    if(lane_masks!==other.lane_masks) return 0;
+    if(replies!==other.replies) return 0;
+    if(errors!==other.errors) return 0;
+    return super.do_compare(rhs,comparer);
+  endfunction
 endclass
