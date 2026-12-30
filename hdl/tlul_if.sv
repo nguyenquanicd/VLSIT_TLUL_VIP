@@ -20,11 +20,14 @@ interface tlul_if(input logic clk, rst_n);
   wire [31:0] d_data;
   wire d_denied;
   wire d_corrupt;
-  modport peer(input a_valid, a_opcode, a_param, a_size, a_source, a_address, a_mask, a_data, a_corrupt, d_ready, output a_ready, d_valid, d_opcode, d_source, d_size, d_data, d_denied, d_corrupt);
+  logic [31:0] a_user;
+  wire [31:0] d_user;
+  modport peer(input a_user, a_valid, a_opcode, a_param, a_size, a_source, a_address, a_mask, a_data, a_corrupt, d_ready, output d_user, a_ready, d_valid, d_opcode, d_source, d_size, d_data, d_denied, d_corrupt);
   task automatic tick(); @(negedge clk); endtask
   task automatic sample_edge(); @(posedge clk); endtask
 
   task automatic idle();
+    a_user=0;
     a_valid='0; a_opcode='0; a_param='0; a_size='0; a_source='0; a_address='0; a_mask='0; a_data='0; a_corrupt='0; d_ready='0; 
   endtask
   task automatic transfer(

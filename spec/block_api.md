@@ -15,4 +15,11 @@ Exactly one word. Opcode 0/1/4 selects PutFullData/PutPartialData/Get. Partial d
 
 Status 0 indicates task completion, 1 rejects an invalid option or length, 2 reports a bus or frame error, 3 reports busy or arbitration loss, and 4 reports reset or watchdog expiry. Inspect responses and words after the sequence finishes. A partial result following reset is invalid. Increase cfg.max_cycles for long transfers.
 
-Deferred scope — Single outstanding request, no custom integrity or user fields. This is an unqualified source extension. Pin samples are available through monitor.samples. They do not constitute a protocol decoder or compliance evidence.
+The initial single-role scope is extended below. This is an unqualified source extension. Pin samples are available through monitor.samples. They do not constitute a protocol decoder or compliance evidence.
+
+
+## Updated scope
+
+TL-UL queued sources and user-field transport. Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
+
+No project-specific integrity algorithm. Partial writes use the single request path. See [responder usage](responder.md).

@@ -5,3 +5,8 @@ Initial unverified initiator and pin monitor preview.
 ## Unreleased block API
 
 Get, PutFullData and PutPartialData with 1/2/4-byte sizes, masks, source IDs and D response capture. Verification deferred.
+
+
+## Responder extension
+
+Pipelined TL-UL target with queued sources, D response routing, user and integrity passthrough. [Integration and limitations](spec/responder.md). Verification deferred.

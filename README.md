@@ -2,7 +2,7 @@
 
 **Development preview · NOT_RUN · no approved gates**
 
-Get, PutFullData and PutPartialData with 1/2/4-byte sizes, masks, source IDs and D response capture. Deferred scope includes Single outstanding request, no custom integrity or user fields.
+Get, PutFullData and PutPartialData with 1/2/4-byte sizes, masks, source IDs and D response capture. See [current limits](spec/responder.md).
 
 [Draft contract](spec/tlul_vip_spec.md) · [Interface and transfer task](hdl/tlul_if.sv) · [Active example](examples/quickstart/tlul_quickstart.sv) · [Passive example](examples/passive/tlul_passive.sv)
 
@@ -17,3 +17,13 @@ The preview configuration documents the source interface. It has not been approv
 ## Extended transfers
 
 [Block API, protocol options and limitations](spec/block_api.md) · Development source, verification deferred.
+
+
+## Responder extension
+
+Pipelined TL-UL target with queued sources, D response routing, user and integrity passthrough. [Integration and limitations](spec/responder.md). Verification deferred.
+
+
+Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
+
+**Current limits** — No project-specific integrity algorithm. Partial writes use the single request path.
