@@ -64,3 +64,38 @@ task automatic issue_window(input bit write_en,input logic [31:0] addresses[$],
     end
   join
 endtask
+
+
+task automatic partial_window(input logic [31:0] addresses[$],data_words[$],user_words[$],
+    input logic [3:0] strobes[$],output logic [31:0] response_user[$],output bit [15:0] errors);
+  int n;
+  bit [15:0] done;
+  n=addresses.size(); done=0; errors=0; response_user.delete();
+  if(n==0 || n>16 || data_words.size()!=n || strobes.size()!=n || user_words.size()!=n)
+    $fatal(1,"Partial queue length");
+  foreach(addresses[i]) begin
+    if(addresses[i][1:0]) $fatal(1,"Unaligned PutPartialData");
+    response_user.push_back('x);
+  end
+  tick();
+  fork
+    begin
+      for(int i=0;i<n;i++) begin
+        a_opcode=1; a_size=2; a_source=i; a_address=addresses[i]; a_data=data_words[i];
+        a_mask=strobes[i]; a_user=user_words[i]; a_valid=1;
+        do sample_edge(); while(a_ready!==1); tick(); a_valid=0;
+      end
+      a_user=0;
+    end
+    begin
+      d_ready=1;
+      repeat(n) begin
+        do sample_edge(); while(d_valid!==1);
+        if($isunknown(d_source) || d_source>=n || done[d_source]) $fatal(1,"D source");
+        done[d_source]=1; response_user[d_source]=d_user;
+        errors[d_source]=d_opcode!==0 || d_denied!==0 || d_corrupt!==0 || d_size!==2;
+      end
+      tick(); d_ready=0;
+    end
+  join
+endtask

@@ -5,6 +5,7 @@ hdl/tlul_chk_pkg.sv
 hdl/tlul_checker.sv
 hdl/tlul_if.sv
 hdl/tlul_responder_if.sv
+hdl/tlul_advanced.sv
 uvm/tlul_vip_pkg.sv
 selftest/tests/tlul_item_test.sv
 +incdir+selftest

@@ -26,4 +26,9 @@ Pipelined TL-UL target with queued sources, D response routing, user and integri
 
 Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
 
-**Current limits** — No project-specific integrity algorithm. Partial writes use the single request path.
+**Current limits** — Project data packing, polynomial or parity masks must come from the SoC specification. No default project code is assumed.
+
+
+## Extended profile
+
+[Concurrent partial writes and configurable integrity generation](spec/extensions.md). The extended profile documents optional modes beyond the baseline above. Verification is deferred.

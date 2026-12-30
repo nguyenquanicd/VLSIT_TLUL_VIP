@@ -10,3 +10,8 @@ Get, PutFullData and PutPartialData with 1/2/4-byte sizes, masks, source IDs and
 ## Responder extension
 
 Pipelined TL-UL target with queued sources, D response routing, user and integrity passthrough. [Integration and limitations](spec/responder.md). Verification deferred.
+
+
+## Unreleased extended profile
+
+Concurrent partial writes and configurable integrity generation. See [integration notes](spec/extensions.md).

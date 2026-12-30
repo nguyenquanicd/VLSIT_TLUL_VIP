@@ -22,11 +22,15 @@ Set reply.side[0] for D user bits. Reply code bits 0 and 1 select denied and cor
 
 ## Limits
 
-Integrity bits are policy-defined. No SoC-specific ECC algorithm. This source has no qualification evidence. It is stimulus and observation infrastructure. An external independent RTL implementation remains necessary for qualification.
-
+Project data packing, polynomial or parity masks must come from the SoC specification. No default project code is assumed. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 
 Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
 
 Use standalone interface tasks only with the corresponding driver quiescent, reset released and an external timeout. Do not run a second service loop on the same pins.
+
+
+## Extended profile
+
+[Concurrent partial writes and configurable integrity generation](extensions.md). The extended profile documents optional modes beyond the baseline above. Verification is deferred.

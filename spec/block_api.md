@@ -22,4 +22,9 @@ The initial single-role scope is extended below. This is an unqualified source e
 
 TL-UL queued sources and user-field transport. Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
 
-No project-specific integrity algorithm. Partial writes use the single request path. See [responder usage](responder.md).
+Project data packing, polynomial or parity masks must come from the SoC specification. No default project code is assumed. See [responder usage](responder.md).
+
+
+## Extended profile
+
+[Concurrent partial writes and configurable integrity generation](extensions.md). The extended profile documents optional modes beyond the baseline above. Verification is deferred.

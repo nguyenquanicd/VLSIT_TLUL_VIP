@@ -1,0 +1,22 @@
+# TileLink-UL · Concurrent partial writes and configurable integrity generation
+
+## API
+
+Use partial_window for aligned words with independent byte strobes and user fields. Index is the source ID. Configure tlul_integrity_pkg::integrity_matrix with one 128-bit XOR mask per output bit and a check polarity vector. Call encode before posting and syndrome on receipt. A nonzero syndrome indicates a mismatch for that matrix.
+
+## Integration limits
+
+Project data packing, polynomial or parity masks must come from the SoC specification. No default project code is assumed.
+
+Use the updated sim/tlul_vip.f from the repository root with UVM compiled first. Additional standalone interfaces and modules require explicit instantiation. The default UVM agent does not automatically enable them. Run standalone tasks only while their pins have no other active driver. Provide external reset and timeout handling.
+
+## Source map
+
+- [hdl/tlul_advanced.sv](../hdl/tlul_advanced.sv)
+- [hdl/tlul_responder_if.sv](../hdl/tlul_responder_if.sv)
+- [hdl/tlul_if.sv](../hdl/tlul_if.sv)
+- [hdl/tlul_block.svh](../hdl/tlul_block.svh)
+
+## Reference and evidence
+
+Design reference — TileLink 1.8.1 TL-UL and project user extension. Development source only. Simulation, conformance, coverage, mutation and independent RTL qualification are NOT_RUN. Never substitute these stimulus utilities for a separately sourced RTL DUT.
