@@ -22,7 +22,7 @@ Set reply.side[0] for D user bits. Reply code bits 0 and 1 select denied and cor
 
 ## Limits
 
-Linear XOR codes up to 32 bits. Provide the project matrix for any non-default layout. See [extension API](extensions.md) for details. No qualification results.
+The codec accepts up to 128 input bits and a 32-bit USER field. The project selects the layout, polynomial and bit order. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 
@@ -39,3 +39,8 @@ Use standalone interface tasks only with the corresponding driver quiescent, res
 ## TL-UL user-field packing and configurable integrity codes
 
 See the [profile API and configuration](profiles.md). Runtime qualification is deferred.
+
+
+## Polynomial generation of integrity matrices
+
+See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.

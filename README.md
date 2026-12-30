@@ -26,7 +26,7 @@ Pipelined TL-UL target with queued sources, D response routing, user and integri
 
 Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
 
-**Current limits** — Linear XOR codes up to 32 bits. Provide the project matrix for any non-default layout.
+**Current limits** — The codec accepts up to 128 input bits and a 32-bit USER field. The project selects the layout, polynomial and bit order.
 
 
 ## Extended profile
@@ -37,3 +37,8 @@ Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) fo
 ## TL-UL user-field packing and configurable integrity codes
 
 See the [profile API and configuration](spec/profiles.md). Runtime qualification is deferred.
+
+
+## Polynomial generation of integrity matrices
+
+See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.

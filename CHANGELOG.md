@@ -20,3 +20,8 @@ Concurrent partial writes and configurable integrity generation. See [integratio
 ## TL-UL user-field packing and configurable integrity codes
 
 See the [profile API and configuration](spec/profiles.md). Runtime qualification is deferred.
+
+
+## Polynomial generation of integrity matrices
+
+See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.

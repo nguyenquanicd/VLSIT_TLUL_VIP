@@ -22,7 +22,7 @@ The initial single-role scope is extended below. This is an unqualified source e
 
 TL-UL queued sources and user-field transport. Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
 
-Linear XOR codes up to 32 bits. Provide the project matrix for any non-default layout. See [responder usage](responder.md).
+The codec accepts up to 128 input bits and a 32-bit USER field. The project selects the layout, polynomial and bit order. See [responder usage](responder.md).
 
 
 ## Extended profile
@@ -33,3 +33,8 @@ Linear XOR codes up to 32 bits. Provide the project matrix for any non-default l
 ## TL-UL user-field packing and configurable integrity codes
 
 See the [profile API and configuration](profiles.md). Runtime qualification is deferred.
+
+
+## Polynomial generation of integrity matrices
+
+See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.

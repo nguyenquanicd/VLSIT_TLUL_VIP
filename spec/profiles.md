@@ -6,7 +6,7 @@ Construct tlul_profile_pkg::user_codec. Call use_byte_parity for odd parity per 
 
 ## Integration
 
-Linear XOR codes up to 32 bits. Provide the project matrix for any non-default layout.
+The codec accepts up to 128 input bits and a 32-bit USER field. The project selects the layout, polynomial and bit order.
 
 Use sim/tlul_vip.f from the VIP root with the UVM library available. Instantiate optional interfaces explicitly. Assign one owner per driven signal and provide reset and a testbench timeout.
 
@@ -19,3 +19,8 @@ See [earlier extensions](extensions.md), [responder](responder.md) and [transfer
 ## Status
 
 Design reference — TileLink 1.8.1 TL-UL and project user extension. Runtime qualification is NOT_RUN. Stimulus policies cannot serve as independent RTL DUTs.
+
+
+## Polynomial generation of integrity matrices
+
+See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.

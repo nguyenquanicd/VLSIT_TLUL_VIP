@@ -23,6 +23,27 @@ package tlul_profile_pkg;
       end
       $fclose(fd); matrix.configure(masks,inv);
     endfunction
+    // Generate an affine XOR matrix from a serial MSB-first CRC recurrence.
+    function void use_crc(input int unsigned width,bits,offset,
+                          input bit [31:0] poly,seed,final_xor);
+      bit [127:0] rows[$];
+      bit [31:0] state,bias,mask;
+      bit feedback;
+      if(!width || width>32 || offset>32-width || !bits || bits>128)
+        $fatal(1,"CRC field size");
+      mask='1; mask>>=32-width; shift=offset;
+      repeat(width) rows.push_back(0);
+      for(int column=-1;column<int'(bits);column++) begin
+        state=column<0?seed:0;
+        for(int k=bits-1;k>=0;k--) begin
+          feedback=state[width-1]^(column==k);
+          state=(state<<1)^(feedback?poly:0);
+        end
+        if(column<0) bias=(state^final_xor)&mask;
+        else for(int j=0;j<width;j++) rows[j][column]=state[j];
+      end
+      matrix.configure(rows,bias);
+    endfunction
     function void use_byte_parity();
       bit [127:0] masks[$];
       shift=0;
