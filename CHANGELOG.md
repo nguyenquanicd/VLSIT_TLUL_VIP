@@ -57,3 +57,10 @@ See [multi-step UVM operations](spec/services.md) for command fields and an exam
 The monitor checks address alignment, masks, opcode, parameter, source reuse and D opcode/size matching. Unmatched responses are visible as malformed records. A timed-out source reserves one D completion per expired request so late replies cannot complete newer requests. Reset before reusing sources if a response has been permanently discarded.
 
 Runtime qualification remains deferred.
+
+
+## Out-of-order D responses
+
+Each source may have one pending request. The first eligible request in arrival order drives D. Delay counts reference cycles after posting. A stalled D beat retains its data. A readiness samples 1 ps after the falling edge, so the half period must exceed 1 ps.
+
+See [response policy and reset behavior](spec/responder.md).

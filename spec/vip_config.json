@@ -75,5 +75,7 @@
     "tlul_partial_window_seq",
     "tlul_chain_seq"
   ],
-  "monitor_extension": "Source-local response recovery"
+  "monitor_extension": "Source-local response recovery",
+  "responder_api": "reply_to",
+  "responder_policy": "Out-of-order D responses"
 }
