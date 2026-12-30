@@ -1,0 +1,38 @@
+{
+  "id": "004",
+  "tag": "tlul",
+  "protocol": "TileLink-UL",
+  "scope": "32-bit Get and PutFullData, source 0, one outstanding",
+  "deferred": "Partial writes, integrity sidebands and multiple sources",
+  "outputs": {
+    "a_valid": 1,
+    "a_opcode": 3,
+    "a_param": 3,
+    "a_size": 3,
+    "a_source": 4,
+    "a_address": 32,
+    "a_mask": 4,
+    "a_data": 32,
+    "a_corrupt": 1,
+    "d_ready": 1
+  },
+  "inputs": {
+    "a_ready": 1,
+    "d_valid": 1,
+    "d_opcode": 3,
+    "d_source": 4,
+    "d_size": 3,
+    "d_data": 32,
+    "d_denied": 1,
+    "d_corrupt": 1
+  },
+  "request": {
+    "addr": 32,
+    "data": 32,
+    "write": 1
+  },
+  "qualification": "NOT_RUN",
+  "approved_gates": [],
+  "schema": "vlsit_preview/1",
+  "status": "UNQUALIFIED"
+}
