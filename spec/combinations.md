@@ -24,3 +24,7 @@ Design reference — TileLink 1.8.1 TL-UL and project user extension. Runtime qu
 ## Ticketed multi-source TL-UL target with response integrity
 
 See the [peer and monitor API](peer_modes.md). Runtime qualification is deferred.
+
+## Scheduling and backpressure
+
+See [source reuse, masked dependencies and handshake traces](scheduling.md).

@@ -44,3 +44,7 @@ The monitor checks address alignment, masks, opcode, parameter, source reuse and
 ## Mapped TL-UL windows
 
 See [source reuse, channel integrity fields and passive observation](source_pool.md).
+
+## Scheduling and backpressure
+
+See [source reuse, masked dependencies and handshake traces](scheduling.md).

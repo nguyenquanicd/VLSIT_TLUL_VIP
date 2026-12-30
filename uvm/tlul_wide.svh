@@ -11,6 +11,10 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
   response_t replies[$];
   // A nonzero pool permits recycling through the mapped driver.
   int unsigned source_pool_size;
+  bit bypass_busy,order_overlaps;
+  int unsigned max_live;
+  bit ready_pattern[$];
+  int unsigned issue_order[$],completion_order[$];
   // Generate one aligned TL-UL request per chunk, with one source per
   // outstanding request. Refuse a collision before modifying the window.
   function bit append_bytes(input bit wr,input bit [AW-1:0] address,
@@ -84,6 +88,12 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     returned=src.returned;
     syndromes=src.syndromes;
     source_pool_size=src.source_pool_size;
+    bypass_busy=src.bypass_busy;
+    order_overlaps=src.order_overlaps;
+    max_live=src.max_live;
+    ready_pattern=src.ready_pattern;
+    issue_order=src.issue_order;
+    completion_order=src.completion_order;
     budget=src.budget;
     status=src.status;
     started=src.started;
@@ -99,6 +109,12 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     if(returned!==other.returned) return 0;
     if(syndromes!==other.syndromes) return 0;
     if(source_pool_size!==other.source_pool_size) return 0;
+    if(bypass_busy!==other.bypass_busy) return 0;
+    if(order_overlaps!==other.order_overlaps) return 0;
+    if(max_live!==other.max_live) return 0;
+    if(ready_pattern!==other.ready_pattern) return 0;
+    if(issue_order!==other.issue_order) return 0;
+    if(completion_order!==other.completion_order) return 0;
     if(budget!==other.budget) return 0;
     if(status!==other.status) return 0;
     return 1;
@@ -142,7 +158,9 @@ class tlul_wide_driver #(int AW=32,DW=64,SW=8,UW=64) extends uvm_driver #(tlul_w
       seq_item_port.get_next_item(req);
       req.started=$time;
       vif.exchange_with_flips(req.items,req.users,req.flips,req.budget,
-                              req.replies,req.returned,req.syndromes,req.status,req.source_pool_size!=0);
+                              req.replies,req.returned,req.syndromes,req.status,req.source_pool_size!=0,
+                              req.bypass_busy,req.order_overlaps,req.max_live,req.ready_pattern);
+      req.issue_order=vif.issue_order; req.completion_order=vif.completion_order;
       req.finished=$time;
       seq_item_port.item_done();
     end
@@ -256,12 +274,19 @@ class tlul_wide_monitor #(int AW=32,DW=64,SW=8,UW=64) extends uvm_monitor;
     logic [UW-1:0] a_user,d_user,a_syndrome,d_syndrome;
     bit have_a,have_d,reset_abort,malformed;
     longint unsigned issued,finished;
+    longint unsigned a_wait,d_wait;
+    bit changed_a,changed_d;
   } observation_t;
   `uvm_component_param_utils(self_t)
   vif_t vif;
   uvm_analysis_port #(observation_t) transfers;
   protected observation_t outstanding[bit[SW-1:0]];
   protected longint unsigned cycle_count;
+  protected longint unsigned a_wait,d_wait;
+  protected types_t::request_t held_a;
+  protected types_t::response_t held_d;
+  protected logic [UW-1:0] held_a_user,held_d_user;
+  protected bit changed_a,changed_d;
 
   function new(string name,uvm_component parent);
     super.new(name,parent);
@@ -276,6 +301,7 @@ class tlul_wide_monitor #(int AW=32,DW=64,SW=8,UW=64) extends uvm_monitor;
     observation_t entry;
     entry='0;
     entry.have_a=1; entry.issued=cycle_count;
+    entry.a_wait=a_wait; entry.changed_a=changed_a;
     entry.request=vif.a; entry.a_user=vif.a_user;
     entry.a_syndrome=vif.request_map.syndrome(vif.a,vif.a_user);
     entry.malformed=vif.request_error(vif.a);
@@ -294,6 +320,7 @@ class tlul_wide_monitor #(int AW=32,DW=64,SW=8,UW=64) extends uvm_monitor;
          vif.d.opcode!==(entry.request.opcode==4?3'd1:3'd0);
     end else entry.malformed=1;
     entry.have_d=1; entry.finished=cycle_count;
+    entry.d_wait=d_wait; entry.changed_d=changed_d;
     entry.response=vif.d; entry.d_user=vif.d_user;
     entry.d_syndrome=vif.response_map.syndrome(vif.d,vif.d_user);
     transfers.write(entry);
@@ -309,16 +336,31 @@ class tlul_wide_monitor #(int AW=32,DW=64,SW=8,UW=64) extends uvm_monitor;
           transfers.write(outstanding[k]);
         end
         outstanding.delete();
+        a_wait=0; d_wait=0; changed_a=0; changed_d=0;
         continue;
       end
       take_a=vif.a_valid===1 && vif.a_ready===1;
       take_d=vif.d_valid===1 && vif.d_ready===1;
+      // Count consecutive channel stalls through the accepted offer.
+      // Record replacements independently of protocol or integrity errors.
+      if(vif.a_valid===1) begin
+        if(!a_wait) begin held_a=vif.a; held_a_user=vif.a_user; end
+        else changed_a|=vif.a!==held_a || vif.a_user!==held_a_user;
+        if(!take_a) a_wait++;
+      end
+      if(vif.d_valid===1) begin
+        if(!d_wait) begin held_d=vif.d; held_d_user=vif.d_user; end
+        else changed_d|=vif.d!==held_d || vif.d_user!==held_d_user;
+        if(!take_d) d_wait++;
+      end
       // Retire an older operation before source reuse. For a combinational
       // response with no predecessor, capture the request first.
       retire_first=take_d && !$isunknown(vif.d.source) && outstanding.exists(vif.d.source);
       if(retire_first) observe_d();
       if(take_a) observe_a();
       if(take_d && !retire_first) observe_d();
+      if(take_a || vif.a_valid!==1) begin a_wait=0; changed_a=0; end
+      if(take_d || vif.d_valid!==1) begin d_wait=0; changed_d=0; end
     end
   endtask
 endclass

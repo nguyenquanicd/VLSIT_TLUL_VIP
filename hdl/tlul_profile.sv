@@ -195,6 +195,14 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
   initial if(DW<8 || DW>1024 || (DW&(DW-1)) || AW<1 || SW<1 || UW<1)
     $fatal(1,"TL-UL parameters");
   bit recycle_sources=0;
+  // Original request indices, appended only on successful handshakes.
+  int unsigned issue_order[$],completion_order[$];
+  function automatic bit conflicts(input request_t before_req,after_req);
+    if(before_req.source==after_req.source) return 1;
+    if(before_req.opcode==4 && after_req.opcode==4) return 0;
+    return (before_req.address/B==after_req.address/B) &&
+           |(before_req.mask & after_req.mask);
+  endfunction
   task automatic exchange(input request_t items[$],input logic[UW-1:0] users[$],
       input int unsigned budget,output response_t replies[$],
       output logic[UW-1:0] returned[$],syndromes[$],output int status);
@@ -203,60 +211,85 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
   endtask
   task automatic exchange_with_flips(input request_t items[$],input logic[UW-1:0] users[$],
       input logic[UW-1:0] flips[$],input int unsigned budget,output response_t replies[$],
-      output logic[UW-1:0] returned[$],syndromes[$],output int status,input bit allow_reuse=0);
+      output logic[UW-1:0] returned[$],syndromes[$],output int status,input bit allow_reuse=0,
+      input bit bypass_busy=0,input bit order_overlaps=0,input int unsigned max_live=0,
+      input bit ready_pattern[$]='{});
     int slots[bit[SW-1:0]];
-    bit issued[],seen[],done,fault,recycle;
+    bit issued[],seen[],done,fault,recycle,any_ready;
+    int head,oldest,selected,phase_idx;
     recycle=recycle_sources || allow_reuse;
+    issue_order.delete(); completion_order.delete();
     replies.delete(); returned.delete(); syndromes.delete(); status=1;
     if(flips.size() && flips.size()!=items.size()) return;
     if(!budget || !items.size() || users.size()!=items.size()) return;
+    foreach(ready_pattern[k]) any_ready|=ready_pattern[k];
+    if(ready_pattern.size() && !any_ready) return;
     issued=new[items.size()]; seen=new[items.size()];
     foreach(items[i]) begin
       if(request_error(items[i]) || (!recycle && slots.exists(items[i].source))) return;
       slots[items[i].source]=i;
+    end
+    repeat(items.size()) begin
       replies.push_back('x); returned.push_back('x); syndromes.push_back('x);
     end
     slots.delete();
-    status=0;
+    status=0; head=0; oldest=0; selected=-1; phase_idx=0;
     fork begin
       fork
         begin
           @(negedge clk);
-          fork
-            begin
-              foreach(items[i]) begin
-                a_valid=0;
-                while(slots.exists(items[i].source) && !seen[slots[items[i].source]])
-                  @(negedge clk);
-                slots[items[i].source]=i;
-                a=items[i]; a_user=request_map.encode(a,users[i]) ^ (flips.size()?flips[i]:'0); a_valid=1;
-                do @(posedge clk); while(a_ready!==1);
-                issued[i]=1; @(negedge clk);
-              end
-              a_valid=0;
-            end
-            begin
-              d_ready=1;
-              repeat(items.size()) begin
-                int i;
-                do @(posedge clk); while(d_valid!==1);
-                if($isunknown(d.source) || !slots.exists(d.source)) begin fault=1; break; end
-                i=slots[d.source];
-                if(seen[i] || (!issued[i] && !(a_valid && a_ready && a.source==d.source))) begin
-                  fault=1; break;
+          repeat(budget) begin
+            // Select once per offer. Never change A during backpressure.
+            if(selected<0 && (!max_live || slots.num()<max_live)) begin
+              while(head<items.size() && issued[head]) head++;
+              while(oldest<items.size() && seen[oldest]) oldest++;
+              for(int i=head;i<items.size();i++) begin
+                bit blocked;
+                if(issued[i]) continue;
+                blocked=slots.exists(items[i].source);
+                // A bypass must respect unissued predecessors as well as
+                // live ones. Compare byte masks within the bus word.
+                if(!blocked && (bypass_busy || order_overlaps)) begin
+                  for(int j=oldest;j<i;j++) begin
+                    if(!seen[j] && conflicts(items[j],items[i])) begin
+                      blocked=1; break;
+                    end
+                  end
                 end
-                seen[i]=1; replies[i]=d; returned[i]=d_user;
-                syndromes[i]=response_map.syndrome(d,d_user);
-                if(syndromes[i]!==0 || d.denied!==0 || d.corrupt!==0 ||
-                   d.opcode!==(items[i].opcode==4?3'd1:3'd0) || d.size!==items[i].size) status=2;
+                if(!blocked) begin
+                  selected=i; a=items[i];
+                  a_user=request_map.encode(a,users[i]) ^ (flips.size()?flips[i]:'0);
+                  break;
+                end
+                if(!bypass_busy) break;
               end
-              @(negedge clk); d_ready=0;
             end
-          join
-          done=1;
+            a_valid=selected>=0;
+            d_ready=ready_pattern.size()?ready_pattern[phase_idx]:1;
+            @(posedge clk);
+            if(rst_n!==1) break;
+            // Register A first so a zero-latency D can retire it immediately.
+            if(a_valid && a_ready===1) begin
+              slots[a.source]=selected;
+              issued[selected]=1; issue_order.push_back(selected); selected=-1;
+            end
+            if(d_ready && d_valid===1) begin
+              int i;
+              if($isunknown(d.source) || !slots.exists(d.source)) begin fault=1; break; end
+              i=slots[d.source]; slots.delete(d.source);
+              seen[i]=1; completion_order.push_back(i);
+              replies[i]=d; returned[i]=d_user;
+              syndromes[i]=response_map.syndrome(d,d_user);
+              if(syndromes[i]!==0 || d.denied!==0 || d.corrupt!==0 ||
+                 d.opcode!==(items[i].opcode==4?3'd1:3'd0) || d.size!==items[i].size) status=2;
+            end
+            if(ready_pattern.size()) phase_idx=(phase_idx+1)%ready_pattern.size();
+            @(negedge clk);
+            if(completion_order.size()==items.size()) begin done=1; break; end
+          end
+          if(fault) @(negedge clk);
         end
-        wait(fault || rst_n!==1);
-        repeat(budget) @(posedge clk);
+        wait(rst_n!==1);
       join_any
       disable fork;
     end join
@@ -270,6 +303,7 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
   mailbox #(reply_t) pending=new();
   bit stall_a,deny_bad_integrity=1,target_running;
   int unsigned capacity=16;
+  bit a_ready_pattern[$];
   longint unsigned next_ticket=1,discarded_replies=0;
   function automatic bit request_error(request_t item);
     logic [B-1:0] lanes;
@@ -285,9 +319,17 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
     captured_t outstanding[tag_t],q;
     tag_t sources[bit[SW-1:0]],current,schedule[$],t;
     reply_t replies[tag_t],r;
+    int unsigned phase_idx;
+    bit pattern[$],any_ready;
+    pattern=a_ready_pattern;
+    foreach(pattern[i]) any_ready|=pattern[i];
+    if(pattern.size() && !any_ready) $fatal(1,"No accepting phase in A ready pattern");
+    phase_idx=0;
     forever begin
       @(negedge clk);
-      a_ready=!stall_a && outstanding.num()<capacity;
+      a_ready=!stall_a && outstanding.num()<capacity &&
+              (!pattern.size() || pattern[phase_idx]);
+      if(pattern.size()) phase_idx=(phase_idx+1)%pattern.size();
       while(pending.try_get(r)) begin
         t=r.ticket;
         if(!outstanding.exists(t) || replies.exists(t)) begin discarded_replies++; continue; end

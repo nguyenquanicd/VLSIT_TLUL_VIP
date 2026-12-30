@@ -54,3 +54,7 @@ The example is a compilation reference. Runtime qualification is deferred.
 ## Mapped TL-UL windows
 
 See [source reuse, channel integrity fields and passive observation](source_pool.md).
+
+## Scheduling and backpressure
+
+See [source reuse, masked dependencies and handshake traces](scheduling.md).

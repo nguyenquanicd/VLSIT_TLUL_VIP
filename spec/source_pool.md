@@ -4,7 +4,7 @@
 
 Set source_pool_size on tlul_wide_seq.command before calling append_bytes. A positive size selects consecutive source IDs beginning at first_source and wraps within that range. Every append starts at its specified first source. The entire pool must fit SW. Zero retains the original unique-source window.
 
-Set recycle_sources on tlul_mapped_if for direct calls or pass allow_reuse as the final exchange_with_flips argument. The UVM driver opts in automatically for a nonzero pool. The source waits for the preceding D handshake before issuing another A with the same ID. Different IDs may remain outstanding and finish in any order. Replies, USER values and syndromes stay in input order. An error response also retires its source. A busy source at the head of the queue can delay later requests. Size budget for the complete window and reset or drain the link after an interrupted transfer before reusing IDs.
+Set recycle_sources on tlul_mapped_if for direct calls or pass allow_reuse as the final exchange_with_flips argument. The UVM driver opts in automatically for a nonzero pool. The source waits for the preceding D handshake before issuing another A with the same ID. Different IDs may remain outstanding and finish in any order. Replies, USER values and syndromes stay in input order. An error response also retires its source. By default a busy source at the head of the queue delays later requests. Set bypass_busy to allow independent requests to proceed. Size budget for the complete window and reset or drain the link after an interrupted transfer before reusing IDs.
 
 ## Integrity maps
 
@@ -44,3 +44,7 @@ The 64-bit bus below carries twelve aligned reads using four source IDs. The tar
 ~~~
 
 Only static compilation has been performed. Runtime qualification remains pending.
+
+## Scheduling and backpressure
+
+See [source reuse, masked dependencies and handshake traces](scheduling.md).

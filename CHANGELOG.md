@@ -76,3 +76,7 @@ See [interface types and example](spec/typed_uvm.md).
 ## Mapped TL-UL windows
 
 See [source reuse, channel integrity fields and passive observation](spec/source_pool.md).
+
+## Scheduling and backpressure
+
+See [source reuse, masked dependencies and handshake traces](spec/scheduling.md).
