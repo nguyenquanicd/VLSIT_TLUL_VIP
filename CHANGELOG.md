@@ -15,3 +15,8 @@ Pipelined TL-UL target with queued sources, D response routing, user and integri
 ## Unreleased extended profile
 
 Concurrent partial writes and configurable integrity generation. See [integration notes](spec/extensions.md).
+
+
+## TL-UL user-field packing and configurable integrity codes
+
+See the [profile API and configuration](spec/profiles.md). Runtime qualification is deferred.

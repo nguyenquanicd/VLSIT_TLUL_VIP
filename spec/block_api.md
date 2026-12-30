@@ -22,9 +22,14 @@ The initial single-role scope is extended below. This is an unqualified source e
 
 TL-UL queued sources and user-field transport. Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
 
-Project data packing, polynomial or parity masks must come from the SoC specification. No default project code is assumed. See [responder usage](responder.md).
+Linear XOR codes up to 32 bits. Provide the project matrix for any non-default layout. See [responder usage](responder.md).
 
 
 ## Extended profile
 
 [Concurrent partial writes and configurable integrity generation](extensions.md). The extended profile documents optional modes beyond the baseline above. Verification is deferred.
+
+
+## TL-UL user-field packing and configurable integrity codes
+
+See the [profile API and configuration](profiles.md). Runtime qualification is deferred.

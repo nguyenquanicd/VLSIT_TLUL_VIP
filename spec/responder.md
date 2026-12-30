@@ -22,7 +22,7 @@ Set reply.side[0] for D user bits. Reply code bits 0 and 1 select denied and cor
 
 ## Limits
 
-Project data packing, polynomial or parity masks must come from the SoC specification. No default project code is assumed. See [extension API](extensions.md) for details. No qualification results.
+Linear XOR codes up to 32 bits. Provide the project matrix for any non-default layout. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 
@@ -34,3 +34,8 @@ Use standalone interface tasks only with the corresponding driver quiescent, res
 ## Extended profile
 
 [Concurrent partial writes and configurable integrity generation](extensions.md). The extended profile documents optional modes beyond the baseline above. Verification is deferred.
+
+
+## TL-UL user-field packing and configurable integrity codes
+
+See the [profile API and configuration](profiles.md). Runtime qualification is deferred.

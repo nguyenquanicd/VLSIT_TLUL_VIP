@@ -3,7 +3,7 @@
   "tag": "tlul",
   "protocol": "TileLink-UL",
   "scope": "Get, PutFullData and PutPartialData with 1/2/4-byte sizes, masks, source IDs and D response capture",
-  "deferred": "Project data packing, polynomial or parity masks must come from the SoC specification. No default project code is assumed.",
+  "deferred": "Linear XOR codes up to 32 bits. Provide the project matrix for any non-default layout.",
   "outputs": {
     "a_valid": 1,
     "a_opcode": 3,
@@ -44,5 +44,6 @@
   },
   "responder": "Pipelined TL-UL target with queued sources, D response routing, user and integrity passthrough",
   "role_extension": "TL-UL queued sources and user-field transport",
-  "extensions": "Concurrent partial writes and configurable integrity generation"
+  "extensions": "Concurrent partial writes and configurable integrity generation",
+  "profile": "TL-UL user-field packing and configurable integrity codes"
 }
