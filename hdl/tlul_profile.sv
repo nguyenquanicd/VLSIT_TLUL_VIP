@@ -63,4 +63,140 @@ package tlul_profile_pkg;
       return matrix.syndrome(message,user>>shift);
     endfunction
   endclass
+
+  // Multiple independently placed integrity fields sharing one user bus.
+  class field_map #(int PAYLOAD=256,USER=64);
+    typedef logic [PAYLOAD-1:0] message_t;
+    typedef logic [USER-1:0] user_t;
+    bit [PAYLOAD-1:0] rows[USER];
+    bit [USER-1:0] invert,used;
+    function void set_row(int index,bit[PAYLOAD-1:0] mask,bit inv);
+      if(index<0 || index>=USER) $fatal(1,"Field index");
+      rows[index]=mask; invert[index]=inv; used[index]=1;
+    endfunction
+    function void add_crc(input int offset,width,lsb,count,
+        input user_t polynomial,seed,xor_out,input bit reflected);
+      user_t state,bias;
+      bit feedback;
+      if(offset<0 || width<1 || offset+width>USER || lsb<0 || count<1 ||
+         lsb+count>PAYLOAD) $fatal(1,"Field range");
+      for(int i=0;i<width;i++) begin
+        if(used[offset+i]) $fatal(1,"Overlapping fields");
+        rows[offset+i]=0;
+      end
+      for(int column=-1;column<count;column++) begin
+        state=column<0?seed:0;
+        for(int j=0;j<count;j++) begin
+          if(reflected) begin
+            feedback=state[0]^(column==j);
+            for(int k=0;k<width-1;k++) state[k]=state[k+1];
+            state[width-1]=0;
+          end else begin
+            feedback=state[width-1]^(column==count-1-j); state<<=1;
+          end
+          if(feedback) state^=polynomial;
+        end
+        if(column<0) bias=state^xor_out;
+        else for(int i=0;i<width;i++) rows[offset+i][lsb+column]=state[i];
+      end
+      for(int j=0;j<width;j++) begin used[offset+j]=1; invert[offset+j]=bias[j]; end
+    endfunction
+    function user_t encode(message_t message,user_t user);
+      user_t result;
+      result=user;
+      foreach(rows[j]) if(used[j]) result[j]=^(rows[j]&message)^invert[j];
+      return result;
+    endfunction
+    function user_t syndrome(message_t message,user_t user);
+      return (encode(message,user)^user)&used;
+    endfunction
+  endclass
 endpackage
+
+interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk,rst_n);
+  timeunit 1ns; timeprecision 1ps;
+  localparam int B=DW/8;
+  typedef struct packed {
+    logic corrupt;
+    logic [2:0] size,opcode;
+    logic [SW-1:0] source;
+    logic [B-1:0] mask;
+    logic [AW-1:0] address;
+    logic [DW-1:0] data;
+  } request_t;
+  typedef struct packed {
+    logic denied,corrupt;
+    logic [2:0] size,opcode;
+    logic [SW-1:0] source;
+    logic [DW-1:0] data;
+  } response_t;
+  tlul_profile_pkg::field_map #($bits(request_t),UW) request_map=new();
+  tlul_profile_pkg::field_map #($bits(response_t),UW) response_map=new();
+  request_t a;
+  response_t d;
+  logic [UW-1:0] a_user,d_user;
+  logic a_valid=0,a_ready,d_valid,d_ready=0;
+  initial if(DW<8 || DW>1024 || (DW&(DW-1)) || AW<1 || SW<1 || UW<1)
+    $fatal(1,"TL-UL parameters");
+  task automatic exchange(input request_t items[$],input logic[UW-1:0] users[$],
+      input int unsigned budget,output response_t replies[$],
+      output logic[UW-1:0] returned[$],syndromes[$],output int status);
+    int slots[bit[SW-1:0]];
+    bit issued[],seen[],done,fault;
+    replies.delete(); returned.delete(); syndromes.delete(); status=1;
+    if(!budget || !items.size() || users.size()!=items.size()) return;
+    issued=new[items.size()]; seen=new[items.size()];
+    foreach(items[i]) begin
+      logic [B-1:0] lanes;
+      int bytes;
+      bytes=1<<items[i].size; lanes='0;
+      if($isunknown(items[i].source) || slots.exists(items[i].source) ||
+         !(items[i].opcode inside {0,1,4}) || bytes>B || items[i].address%bytes) return;
+      for(int k=0;k<bytes;k++) lanes[items[i].address%B+k]=1;
+      if((items[i].mask & ~lanes)!==0 || (items[i].opcode!=1 && items[i].mask!==lanes)) return;
+      slots[items[i].source]=i;
+      replies.push_back('x); returned.push_back('x); syndromes.push_back('x);
+    end
+    status=0;
+    fork begin
+      fork
+        begin
+          @(negedge clk);
+          fork
+            begin
+              foreach(items[i]) begin
+                a=items[i]; a_user=request_map.encode(a,users[i]); a_valid=1;
+                do @(posedge clk); while(a_ready!==1);
+                issued[i]=1; @(negedge clk);
+              end
+              a_valid=0;
+            end
+            begin
+              d_ready=1;
+              repeat(items.size()) begin
+                int i;
+                do @(posedge clk); while(d_valid!==1);
+                if($isunknown(d.source) || !slots.exists(d.source)) begin fault=1; break; end
+                i=slots[d.source];
+                if(seen[i] || (!issued[i] && !(a_valid && a_ready && a.source==d.source))) begin
+                  fault=1; break;
+                end
+                seen[i]=1; replies[i]=d; returned[i]=d_user;
+                syndromes[i]=response_map.syndrome(d,d_user);
+                if(syndromes[i]!==0 || d.denied!==0 || d.corrupt!==0 ||
+                   d.opcode!==(items[i].opcode==4?3'd1:3'd0) || d.size!==items[i].size) status=2;
+              end
+              @(negedge clk); d_ready=0;
+            end
+          join
+          done=1;
+        end
+        wait(fault || rst_n!==1);
+        repeat(budget) @(posedge clk);
+      join_any
+      disable fork;
+    end join
+    if(fault) status=5; else if(!done) status=rst_n===1?3:4;
+    a_valid=0; d_ready=0;
+  endtask
+endinterface

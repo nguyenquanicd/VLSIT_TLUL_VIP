@@ -25,3 +25,8 @@ See the [profile API and configuration](spec/profiles.md). Runtime qualification
 ## Polynomial generation of integrity matrices
 
 See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.
+
+
+## Mixed TL-UL operations and configurable wide integrity fields
+
+See the [combined mode API](spec/combinations.md). Runtime qualification is deferred.

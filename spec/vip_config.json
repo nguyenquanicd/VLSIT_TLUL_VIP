@@ -3,7 +3,7 @@
   "tag": "tlul",
   "protocol": "TileLink-UL",
   "scope": "Get, PutFullData and PutPartialData with 1/2/4-byte sizes, masks, source IDs and D response capture",
-  "deferred": "The codec accepts up to 128 input bits and a 32-bit USER field. The project selects the layout, polynomial and bit order.",
+  "deferred": "One distinct source per in-flight request, power-of-two data widths 8\u20131024. Integrity placement and polynomials follow the SoC configuration.",
   "outputs": {
     "a_valid": 1,
     "a_opcode": 3,
@@ -46,5 +46,6 @@
   "role_extension": "TL-UL queued sources and user-field transport",
   "extensions": "Concurrent partial writes and configurable integrity generation",
   "profile": "TL-UL user-field packing and configurable integrity codes",
-  "advanced_modes": "Polynomial generation of integrity matrices"
+  "advanced_modes": "Polynomial generation of integrity matrices",
+  "combinations": "Mixed TL-UL operations and configurable wide integrity fields"
 }

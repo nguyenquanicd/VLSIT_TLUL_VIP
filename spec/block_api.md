@@ -22,7 +22,7 @@ The initial single-role scope is extended below. This is an unqualified source e
 
 TL-UL queued sources and user-field transport. Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
 
-The codec accepts up to 128 input bits and a 32-bit USER field. The project selects the layout, polynomial and bit order. See [responder usage](responder.md).
+One distinct source per in-flight request, power-of-two data widths 8–1024. Integrity placement and polynomials follow the SoC configuration. See [responder usage](responder.md).
 
 
 ## Extended profile
@@ -38,3 +38,8 @@ See the [profile API and configuration](profiles.md). Runtime qualification is d
 ## Polynomial generation of integrity matrices
 
 See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
+
+
+## Mixed TL-UL operations and configurable wide integrity fields
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.

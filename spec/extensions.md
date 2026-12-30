@@ -6,7 +6,7 @@ Use partial_window for aligned words with independent byte strobes and user fiel
 
 ## Integration limits
 
-The codec accepts up to 128 input bits and a 32-bit USER field. The project selects the layout, polynomial and bit order.
+One distinct source per in-flight request, power-of-two data widths 8–1024. Integrity placement and polynomials follow the SoC configuration.
 
 Use the updated sim/tlul_vip.f from the repository root with UVM compiled first. Additional standalone interfaces and modules require explicit instantiation. The default UVM agent does not automatically enable them. Run standalone tasks only while their pins have no other active driver. Provide external reset and timeout handling.
 
@@ -30,3 +30,8 @@ See the [profile API and configuration](profiles.md). Runtime qualification is d
 ## Polynomial generation of integrity matrices
 
 See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
+
+
+## Mixed TL-UL operations and configurable wide integrity fields
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.

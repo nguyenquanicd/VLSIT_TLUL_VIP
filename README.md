@@ -26,7 +26,7 @@ Pipelined TL-UL target with queued sources, D response routing, user and integri
 
 Call issue_window(write_en, addresses, user_bits, values, reply_user, errors) for up to sixteen aligned Get or PutFullData words. The index selects source ID.
 
-**Current limits** — The codec accepts up to 128 input bits and a 32-bit USER field. The project selects the layout, polynomial and bit order.
+**Current limits** — One distinct source per in-flight request, power-of-two data widths 8–1024. Integrity placement and polynomials follow the SoC configuration.
 
 
 ## Extended profile
@@ -42,3 +42,8 @@ See the [profile API and configuration](spec/profiles.md). Runtime qualification
 ## Polynomial generation of integrity matrices
 
 See the [advanced mode API and configuration](spec/modes.md). Runtime qualification is deferred.
+
+
+## Mixed TL-UL operations and configurable wide integrity fields
+
+See the [combined mode API](spec/combinations.md). Runtime qualification is deferred.

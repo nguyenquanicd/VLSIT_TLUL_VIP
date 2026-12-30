@@ -22,7 +22,7 @@ Set reply.side[0] for D user bits. Reply code bits 0 and 1 select denied and cor
 
 ## Limits
 
-The codec accepts up to 128 input bits and a 32-bit USER field. The project selects the layout, polynomial and bit order. See [extension API](extensions.md) for details. No qualification results.
+One distinct source per in-flight request, power-of-two data widths 8–1024. Integrity placement and polynomials follow the SoC configuration. See [extension API](extensions.md) for details. No qualification results.
 
 ## Companion API
 
@@ -44,3 +44,8 @@ See the [profile API and configuration](profiles.md). Runtime qualification is d
 ## Polynomial generation of integrity matrices
 
 See the [advanced mode API and configuration](modes.md). Runtime qualification is deferred.
+
+
+## Mixed TL-UL operations and configurable wide integrity fields
+
+See the [combined mode API](combinations.md). Runtime qualification is deferred.
