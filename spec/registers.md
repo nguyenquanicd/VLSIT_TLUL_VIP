@@ -22,6 +22,6 @@ Set source and user on the adapter and configure request and response integrity 
 
 ## Results and limits
 
-Configure a positive budget in bus clock cycles. Invalid geometry, out-of-range or misaligned addresses and empty write masks are configuration errors. The driver returns results in the original request. Failed responses, reset, partial completion and timeout yield UVM_NOT_OK. Unknown enabled data yields UVM_HAS_X on a successful transaction before conversion to the register data type. Consume data only on success. The adapter expects its own operation format. Raw passive monitor records require a separate conversion for explicit prediction.
+Configure a positive budget in bus clock cycles. Invalid geometry, out-of-range or misaligned addresses and empty write masks are configuration errors. The driver returns results in the original request. Failed responses, reset, partial completion and timeout yield UVM_NOT_OK. Unknown enabled data yields UVM_HAS_X on a successful transaction before conversion to the register data type. Consume data only on success. Use the [passive register feed](prediction.md) for monitor-driven prediction.
 
 Gate review and runtime qualification remain pending.

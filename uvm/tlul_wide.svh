@@ -365,6 +365,19 @@ class tlul_wide_monitor #(int AW=32,DW=64,SW=8,UW=64) extends uvm_monitor;
   endtask
 endclass
 
+class tlul_reg_sample extends uvm_sequence_item;
+  `uvm_object_utils(tlul_reg_sample)
+  uvm_reg_bus_op operation;
+  function new(string name="tlul_reg_sample");
+    super.new(name);
+  endfunction
+  virtual function void do_copy(uvm_object rhs);
+    tlul_reg_sample src;
+    if(!$cast(src,rhs) || src==null) `uvm_fatal("COPY","Unexpected map sample")
+    super.do_copy(rhs); operation=src.operation;
+  endfunction
+endclass
+
 // Register-map bytes occupy the low bits of rw.data and rw.byte_en.
 // Translate them to physical bus lanes before giving ownership to the driver.
 class tlul_wide_reg_adapter #(int AW=32,DW=64,SW=8,UW=64,MAP_BYTES=(DW>64?8:DW/8)) extends uvm_reg_adapter;
@@ -418,6 +431,12 @@ class tlul_wide_reg_adapter #(int AW=32,DW=64,SW=8,UW=64,MAP_BYTES=(DW>64?8:DW/8
     int lane;
     logic [DW-1:0] value;
     logic [B-1:0] mask;
+    tlul_reg_sample sample_item;
+    if($cast(sample_item,bus_item) && sample_item!=null) begin
+      rw=sample_item.operation;
+      if(rw.n_bits!=8*MAP_BYTES || rw.addr%MAP_BYTES) rw.status=UVM_NOT_OK;
+      return;
+    end
     rw.status=UVM_NOT_OK; rw.data='0; rw.byte_en='0;
     if(!$cast(q,bus_item) || q==null) begin
       `uvm_error("RAL_ITEM","Unexpected register bus transaction")
@@ -446,5 +465,62 @@ class tlul_wide_reg_adapter #(int AW=32,DW=64,SW=8,UW=64,MAP_BYTES=(DW>64?8:DW/8
         if($isunknown(value[8*(lane+i)+:8])) rw.status=UVM_HAS_X;
       end
     end
+  endfunction
+endclass
+
+// Bridge completed bus observations to the standard UVM register predictor.
+// Keep the original transfer on the monitor port for protocol consumers.
+class tlul_wide_reg_feed #(int AW=32,DW=64,SW=8,UW=64,MAP_BYTES=(DW>64?8:DW/8))
+    extends uvm_subscriber #(tlul_wide_monitor #(AW,DW,SW,UW)::observation_t);
+  typedef tlul_wide_reg_feed #(AW,DW,SW,UW,MAP_BYTES) self_t;
+  typedef tlul_wide_monitor #(AW,DW,SW,UW)::observation_t observation_t;
+  `uvm_component_param_utils(self_t)
+  localparam int B=DW/8;
+  uvm_analysis_port #(tlul_reg_sample) accesses;
+  longint unsigned rejected,published,partial;
+  bit full_words_only=0;
+  function new(string name,uvm_component parent);
+    super.new(name,parent);
+    accesses=new("accesses",this);
+    if(MAP_BYTES<1 || MAP_BYTES>B || (MAP_BYTES&(MAP_BYTES-1)) ||
+       MAP_BYTES*8>$bits(uvm_reg_data_t) || AW<$clog2(MAP_BYTES) || AW>$bits(uvm_reg_addr_t))
+      `uvm_fatal("RAL_WIDTH","Invalid passive register map geometry")
+  endfunction
+  protected function void split_beat(logic wr,logic [AW-1:0] address,
+      logic [DW-1:0] data,logic [B-1:0] lanes);
+    if($isunknown({wr,address,lanes})) begin rejected++; return; end
+    for(int offset=0;offset<B;offset+=MAP_BYTES) begin
+      tlul_reg_sample s;
+      bit bad;
+      if(!(lanes[offset+:MAP_BYTES])) continue;
+      if(!(&lanes[offset+:MAP_BYTES])) begin
+        partial++;
+        if(full_words_only) begin rejected++; continue; end
+      end
+      s=new(); s.operation.addr=address-address%B+offset;
+      s.operation.kind=wr?UVM_WRITE:UVM_READ;
+      s.operation.n_bits=8*MAP_BYTES; s.operation.status=UVM_IS_OK;
+      s.operation.byte_en='0; s.operation.data='0;
+      bad=0;
+      for(int j=0;j<MAP_BYTES;j++) if(lanes[offset+j]) begin
+        s.operation.byte_en[j]=1;
+        bad|=$isunknown(data[8*(offset+j)+:8]);
+        s.operation.data[8*j+:8]=data[8*(offset+j)+:8];
+      end
+      if(bad) begin rejected++; continue; end
+      published++;
+      accesses.write(s);
+    end
+  endfunction
+  virtual function void write(observation_t t);
+    observation_t tr=t;
+    bit wr;
+    if(!tr.have_a || !tr.have_d || tr.malformed || tr.reset_abort || tr.changed_a ||
+       tr.changed_d || tr.a_syndrome!==0 || tr.d_syndrome!==0 ||
+       tr.request.corrupt!==0 || tr.response.denied!==0 || tr.response.corrupt!==0) begin
+      rejected++; return;
+    end
+    wr=tr.request.opcode!=4;
+    split_beat(wr,tr.request.address,wr?tr.request.data:tr.response.data,tr.request.mask);
   endfunction
 endclass

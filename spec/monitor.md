@@ -48,3 +48,7 @@ See [source reuse, channel integrity fields and passive observation](source_pool
 ## Scheduling and backpressure
 
 See [source reuse, masked dependencies and handshake traces](scheduling.md).
+
+## Explicit prediction
+
+See [passive register prediction](prediction.md) for wide monitor connections, byte handling and error filtering.
