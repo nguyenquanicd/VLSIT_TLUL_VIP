@@ -196,6 +196,59 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
   int unsigned budget=200000;
   int status;
   time started,finished;
+  // Partial windows are indexed by original operation, never by a reused ID.
+  localparam bit [7:0] NOT_ISSUED=1,OUTSTANDING=2,DEPENDENCY_SKIP=4,
+      BAD_RESPONSE=8,DENIED=16,CORRUPT=32,BAD_INTEGRITY=64,UNKNOWN_BYTE=128;
+  function bit read_results(input int unsigned first,count,output logic [7:0] bytes[$],
+                            output bit [7:0] flags[$]);
+    bit [7:0] state[];
+    bytes.delete(); flags.delete();
+    if(!count || first>=items.size() || count>items.size()-first ||
+       replies.size()!=items.size() || syndromes.size()!=items.size()) return 0;
+    state=new[items.size()];
+    foreach(state[i]) state[i]=NOT_ISSUED;
+    foreach(issue_order[k]) begin
+      if(issue_order[k]>=items.size() || state[issue_order[k]]!=NOT_ISSUED) return 0;
+      state[issue_order[k]]=OUTSTANDING;
+    end
+    foreach(skipped[k]) begin
+      if(skipped[k]>=items.size() || state[skipped[k]]!=NOT_ISSUED) return 0;
+      state[skipped[k]]=DEPENDENCY_SKIP;
+    end
+    foreach(completion_order[k]) begin
+      int unsigned i;
+      i=completion_order[k];
+      if(i>=items.size() || state[i]!=OUTSTANDING) return 0;
+      state[i]=0;
+      if(replies[i].source!==items[i].source || replies[i].opcode!==3'd1 ||
+         replies[i].size!==items[i].size) state[i]|=BAD_RESPONSE;
+      if(replies[i].denied!==0) state[i]|=DENIED;
+      if(replies[i].corrupt!==0) state[i]|=CORRUPT;
+      if(syndromes[i]!==0) state[i]|=BAD_INTEGRITY;
+    end
+    for(int i=first;i<first+count;i++) begin
+      int lane,width;
+      if(items[i].opcode!==4 || $isunknown({items[i].address,items[i].size}) ||
+         items[i].size>$clog2(DW/8)) return 0;
+      lane=items[i].address%(DW/8); width=1<<items[i].size;
+      if(lane+width>DW/8) return 0;
+    end
+    for(int i=first;i<first+count;i++) begin
+      int lane;
+      lane=items[i].address%(DW/8);
+      for(int j=0;j<(1<<items[i].size);j++) begin
+        logic [7:0] value;
+        bit [7:0] code;
+        code=state[i];
+        value=replies[i].data[8*(lane+j)+:8];
+        if(!code && $isunknown(value)) code=UNKNOWN_BYTE;
+        bytes.push_back(code?'x:value);
+        flags.push_back(code);
+      end
+    end
+    return 1;
+  endfunction
+
   function bit read_bytes(input int unsigned first,count,output logic [7:0] bytes[$]);
     bytes.delete();
     if(status || !count || first>=items.size() || count>items.size()-first ||

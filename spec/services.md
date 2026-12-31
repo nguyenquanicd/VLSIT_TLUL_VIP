@@ -59,3 +59,7 @@ See [Generate masked TL-UL byte writes with source recycling](masked_bytes.md). 
 ## Scatter and gather
 
 See [Forward TL-UL scatter gather byte ranges through a shared read snapshot](scatter_copy.md). Runtime qualification remains NOT_RUN.
+
+## Partial read results
+
+See [Extract partial TL-UL reads across faults and recycled source IDs](partial_reads.md). Runtime qualification remains NOT_RUN.

@@ -42,3 +42,7 @@ These are scheduling policies local to the source. They do not create atomic bus
 ## Byte range forwarding
 
 See [append_copy](byte_copy.md) for mixed alignment, overlapping ranges and snapshot or streaming operation.
+
+## Partial read results
+
+See [Extract partial TL-UL reads across faults and recycled source IDs](partial_reads.md). Runtime qualification remains NOT_RUN.
