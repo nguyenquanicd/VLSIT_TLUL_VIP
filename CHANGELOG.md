@@ -116,3 +116,7 @@ See [Forward TL-UL scatter gather byte ranges through a shared read snapshot](sp
 ## Partial read results
 
 See [Extract partial TL-UL reads across faults and recycled source IDs](spec/partial_reads.md). Runtime qualification remains NOT_RUN.
+
+## Sparse reply rules
+
+See [Select TL UL sparse replies by source opcode and active byte lanes](spec/sparse_rules.md). Runtime qualification remains NOT_RUN.

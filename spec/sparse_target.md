@@ -36,3 +36,7 @@ Get snapshots selected bytes on acceptance. Missing bytes read as sparse_fill (i
 Reset cancels replies. sparse_clear_on_reset also clears both byte and poison tables, including preloads when starting during reset. Counters persist. sparse_reads and sparse_writes count accepted non-denied operations, sparse_corrupt_reads counts poisoned reads, and sparse_denials counts rejected operations.
 
 This storage policy supplies stimulus. Independent RTL qualification remains pending. Runtime status is NOT_RUN.
+
+## Sparse reply rules
+
+See [Select TL UL sparse replies by source opcode and active byte lanes](sparse_rules.md). Runtime qualification remains NOT_RUN.

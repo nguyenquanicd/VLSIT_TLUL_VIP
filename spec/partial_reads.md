@@ -35,3 +35,7 @@ Response flags 8 through 64 can combine. Results describe recorded handshakes be
 
 
 Runtime qualification remains NOT_RUN.
+
+## Sparse reply rules
+
+See [Select TL UL sparse replies by source opcode and active byte lanes](sparse_rules.md). Runtime qualification remains NOT_RUN.
