@@ -55,3 +55,7 @@ Enable the [sparse TL-UL target](sparse_target.md) for local replies, byte corru
 ## Masked byte writes
 
 See [Generate masked TL-UL byte writes with source recycling](masked_bytes.md). Runtime qualification remains NOT_RUN.
+
+## Scatter and gather
+
+See [Forward TL-UL scatter gather byte ranges through a shared read snapshot](scatter_copy.md). Runtime qualification remains NOT_RUN.

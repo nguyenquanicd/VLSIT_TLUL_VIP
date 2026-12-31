@@ -27,3 +27,7 @@ On a 64-bit bus the example emits a full write at 0x100, skips 0x108, emits mask
 
 
 Runtime qualification remains NOT_RUN.
+
+## Scatter and gather
+
+See [Forward TL-UL scatter gather byte ranges through a shared read snapshot](scatter_copy.md). Runtime qualification remains NOT_RUN.

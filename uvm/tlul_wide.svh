@@ -96,23 +96,60 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
   function bit append_copy(input bit [AW-1:0] from_addr,to_addr,
       input int unsigned length,input bit [SW-1:0] read_source,write_source,
       input bit snapshot=1,input logic [UW-1:0] read_user='0,write_user='0);
+    return append_scatter_copy('{from_addr},'{length},'{to_addr},'{length},
+                               read_source,write_source,read_user,write_user,snapshot);
+  endfunction
+
+  // Concatenate input spans and repartition the byte stream at output boundaries.
+  function bit append_scatter_copy(input bit [AW-1:0] inputs_q[$],
+      input int unsigned input_lengths[$],input bit [AW-1:0] outputs_q[$],
+      input int unsigned output_lengths[$],input bit [SW-1:0] read_source,write_source,
+      input logic [UW-1:0] read_user='0,write_user='0,input bit snapshot=1);
     self_t plan;
     logic [7:0] zeros[$];
     int first,split_at,rd,wr,hazard;
     int unsigned ro,wo;
-    bit [AW+32:0] src_end,dst_end;
-    if(!length || length>32'h7fffffff) return 0;
-    src_end=from_addr; src_end+=length;
-    dst_end=to_addr; dst_end+=length;
-    if(src_end>((AW+33)'(1)<<AW) || dst_end>((AW+33)'(1)<<AW)) return 0;
+    longint unsigned totals[2];
+    bit [AW+32:0] limit,stop;
+    if(!inputs_q.size() || !outputs_q.size() ||
+       inputs_q.size()!=input_lengths.size() || outputs_q.size()!=output_lengths.size() ||
+       (!snapshot && (inputs_q.size()!=1 || outputs_q.size()!=1))) return 0;
+    limit=(AW+33)'(1)<<AW;
+    for(int side_idx=0;side_idx<2;side_idx++) begin
+      totals[side_idx]=0;
+      for(int i=0;i<(side_idx?outputs_q.size():inputs_q.size());i++) begin
+        bit [AW-1:0] base;
+        int unsigned n;
+        base=side_idx?outputs_q[i]:inputs_q[i];
+        n=side_idx?output_lengths[i]:input_lengths[i];
+        stop=base; stop+=n;
+        totals[side_idx]+=n;
+        if(!n || stop>limit || totals[side_idx]>32'h7fffffff) return 0;
+        if(side_idx) for(int j=0;j<i;j++)
+          if(outputs_q[j]<stop && (AW+33)'(outputs_q[j])+output_lengths[j]>base)
+            return 0;
+      end
+    end
+    if(totals[0]!=totals[1]) return 0;
     plan=new("copy_plan");
     plan.source_pool_size=source_pool_size;
     plan.items=items; plan.users=users; plan.flips=flips;
-    first=items.size();
-    repeat(length) zeros.push_back(0);
-    if(!plan.append_bytes(0,from_addr,read_source,zeros,read_user)) return 0;
-    split_at=plan.items.size();
-    if(!plan.append_bytes(1,to_addr,write_source,zeros,write_user)) return 0;
+    first=items.size(); split_at=first;
+    for(int side_idx=0;side_idx<2;side_idx++) begin
+      bit [SW+32:0] tag;
+      tag=side_idx?write_source:read_source;
+      for(int i=0;i<(side_idx?outputs_q.size():inputs_q.size());i++) begin
+        int prior;
+        prior=plan.items.size();
+        zeros.delete();
+        repeat(side_idx?output_lengths[i]:input_lengths[i]) zeros.push_back(0);
+        if(tag>{SW{1'b1}} || !plan.append_bytes(side_idx!=0,
+           side_idx?outputs_q[i]:inputs_q[i],tag[SW-1:0],zeros,
+           side_idx?write_user:read_user)) return 0;
+        if(!source_pool_size) tag+=plan.items.size()-prior;
+      end
+      if(!side_idx) split_at=plan.items.size();
+    end
     // Intersect the read and write partitions in logical byte order.
     rd=first; wr=split_at; ro=0; wo=0;
     while(rd<split_at && wr<plan.items.size()) begin

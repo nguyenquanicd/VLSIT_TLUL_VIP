@@ -35,3 +35,7 @@ A 37-byte source at 103h and destination at 109h overlap and start on different 
 ~~~
 
 Runtime qualification remains deferred.
+
+## Scatter and gather
+
+See [Forward TL-UL scatter gather byte ranges through a shared read snapshot](scatter_copy.md). Runtime qualification remains NOT_RUN.
