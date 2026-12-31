@@ -39,7 +39,8 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
   // outstanding request. Refuse a collision before modifying the window.
   function bit append_bytes(input bit wr,input bit [AW-1:0] address,
       input bit [SW-1:0] first_source,input logic [7:0] bytes[$],
-      input logic [UW-1:0] user='0,input logic [UW-1:0] flip='0);
+      input logic [UW-1:0] user='0,input logic [UW-1:0] flip='0,
+      input bit enabled[$]={},input bit force_partial=0);
     bit [AW:0] cursor;
     bit [SW:0] tag;
     int unsigned next_in_pool;
@@ -48,6 +49,8 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     int unsigned consumed,width,sz,lane;
     if(!bytes.size() || users.size()!=items.size() || (flips.size() && flips.size()!=items.size()))
       return 0;
+    if((!wr && (enabled.size() || force_partial)) ||
+       (enabled.size() && enabled.size()!=bytes.size())) return 0;
     if(source_pool_size && ((SW+33)'(first_source)+source_pool_size-1)>{SW{1'b1}})
       return 0;
     next_in_pool=0;
@@ -55,23 +58,33 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     cursor=address; tag=first_source; consumed=0;
     while(consumed<bytes.size()) begin
       request_t op;
-      if(cursor[AW] || tag[SW] || (!source_pool_size && used.exists(tag[SW-1:0]))) return 0;
+      bit partial;
+      if(cursor[AW]) return 0;
+      partial=force_partial;
       width=1; sz=0;
       while(width<DW/8 && cursor%(2*width)==0 && consumed+2*width<=bytes.size() &&
             sz<AW) begin width*=2; sz++; end
       op='0; op.source=tag[SW-1:0]; op.address=cursor[AW-1:0];
       op.opcode=wr?0:4; op.size=sz; lane=cursor%(DW/8);
       for(int k=0;k<width;k++) begin
+        if(enabled.size() && !enabled[consumed+k]) begin
+          partial=1; continue;
+        end
         op.mask[lane+k]=1;
         if(wr) op.data[8*(lane+k)+:8]=bytes[consumed+k];
       end
+      cursor+=width; consumed+=width;
+      // Do not spend an ID or touch a peripheral on an empty write.
+      if(!op.mask) continue;
+      if(tag[SW] || (!source_pool_size && used.exists(tag[SW-1:0]))) return 0;
+      if(partial) op.opcode=1;
       proposed.push_back(op);
       tag++; next_in_pool++;
       if(source_pool_size && next_in_pool==source_pool_size) begin
         next_in_pool=0; tag=first_source;
       end
-      cursor+=width; consumed+=width;
     end
+    if(!proposed.size()) return 1;
     if(!flips.size()) repeat(items.size()) flips.push_back('0);
     foreach(proposed[i]) begin
       items.push_back(proposed[i]); users.push_back(user); flips.push_back(flip);

@@ -51,3 +51,7 @@ Added 3 optional [pin assertions and trigger covers](wide_checks.md) for tlul_ma
 ## Optional mapped storage policy
 
 Enable the [sparse TL-UL target](sparse_target.md) for local replies, byte corruption tracking and region permissions. Use the captured consumer only in external mode.
+
+## Masked byte writes
+
+See [Generate masked TL-UL byte writes with source recycling](masked_bytes.md). Runtime qualification remains NOT_RUN.
