@@ -128,3 +128,7 @@ See [Schedule TL UL request release cycles inside a mapped exchange](spec/releas
 ## Streaming scatter and gather
 
 See [Stream TL UL scatter gather copies across multiple arbitrary spans](spec/stream_scatter.md). Runtime qualification remains NOT_RUN.
+
+## Sparse rules for USER and size
+
+See [Match TL UL sparse reply rules on request metadata and size](spec/metadata_rules.md). Runtime qualification remains NOT_RUN.

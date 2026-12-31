@@ -40,3 +40,7 @@ This storage policy supplies stimulus. Independent RTL qualification remains pen
 ## Sparse reply rules
 
 See [Select TL UL sparse replies by source opcode and active byte lanes](sparse_rules.md). Runtime qualification remains NOT_RUN.
+
+## Sparse rules for USER and size
+
+See [Match TL UL sparse reply rules on request metadata and size](metadata_rules.md). Runtime qualification remains NOT_RUN.

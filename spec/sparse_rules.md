@@ -23,3 +23,7 @@ The example denies one masked write from source 4 and marks matching reads from 
 
 
 Runtime qualification remains NOT_RUN.
+
+## Sparse rules for USER and size
+
+See [Match TL UL sparse reply rules on request metadata and size](metadata_rules.md). Runtime qualification remains NOT_RUN.

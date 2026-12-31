@@ -410,11 +410,11 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
 
   typedef struct packed {
     sparse_addr_t low,high;
-    int opcode;
+    int opcode,size;
     bit [SW-1:0] source,source_mask;
     bit deny,corrupt_get;
     int unsigned min_latency;
-    bit [UW-1:0] flip;
+    bit [UW-1:0] flip,request_user_mask,request_user_value,reply_user_mask,reply_user_value;
     longint unsigned skip,limit,hits;
   } sparse_rule_t;
   sparse_rule_t sparse_rules[$];
@@ -422,23 +422,32 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
   function automatic void add_sparse_rule(input sparse_addr_t low,high,input int opcode,
       input bit [SW-1:0] source,source_mask,input bit deny=0,corrupt_get=0,
       input int unsigned min_latency=0,input bit [UW-1:0] flip='0,
-      input longint unsigned skip=0,limit=0);
+      input longint unsigned skip=0,limit=0,input int size=-1,
+      input logic [UW-1:0] request_user_mask='0,request_user_value='0,
+      input logic [UW-1:0] reply_user_mask='0,reply_user_value='0);
     sparse_rule_t rule;
-    if(target_running || low>high || $isunknown({opcode,min_latency,skip,limit}) ||
-       !(opcode inside {-1,0,1,4}) || (corrupt_get && opcode!=4) ||
-       !(deny || corrupt_get || min_latency || |flip))
+    if(target_running || low>high ||
+       $isunknown({opcode,min_latency,skip,limit,size,request_user_mask,request_user_value,
+                   reply_user_mask,reply_user_value}) ||
+       !(opcode inside {-1,0,1,4}) || (corrupt_get && opcode!=4) || size< -1 || size>$clog2(B) ||
+       !(deny || corrupt_get || min_latency || |flip || |reply_user_mask))
       $fatal(1,"Invalid or late TL-UL sparse rule");
-    rule='{low,high,opcode,source,source_mask,deny,corrupt_get,min_latency,flip,skip,limit,0};
+    rule='{low,high,opcode,size,source,source_mask,deny,corrupt_get,min_latency,flip,
+           request_user_mask,(request_user_value & request_user_mask),reply_user_mask,reply_user_value,
+           skip,limit,0};
     sparse_rules.push_back(rule);
   endfunction
 
-  function automatic void apply_sparse_rule(input request_t req,ref reply_t r);
+  function automatic void apply_sparse_rule(input request_t req,ref reply_t r,
+      input logic [UW-1:0] request_user='0);
     sparse_addr_t base;
     base=req.address-req.address%B;
     foreach(sparse_rules[i]) begin
       bit hit;
       hit=0;
       if((sparse_rules[i].opcode>=0 && sparse_rules[i].opcode!=req.opcode) ||
+         (sparse_rules[i].size>=0 && sparse_rules[i].size!=req.size) ||
+         ((request_user & sparse_rules[i].request_user_mask)!==sparse_rules[i].request_user_value) ||
          (((req.source^sparse_rules[i].source)&sparse_rules[i].source_mask)!==0) ||
          (sparse_rules[i].limit && sparse_rules[i].hits>=sparse_rules[i].limit)) continue;
       for(int k=0;k<B;k++) if(req.mask[k]) begin
@@ -455,6 +464,8 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
       r.denied=sparse_rules[i].deny;
       r.corrupt=sparse_rules[i].corrupt_get;
       r.flip^=sparse_rules[i].flip;
+      for(int k=0;k<UW;k++) if(sparse_rules[i].reply_user_mask[k])
+        r.user[k]=sparse_rules[i].reply_user_value[k];
       return;
     end
   endfunction
@@ -493,7 +504,7 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
       end
       r.denied=!allowed || (!is_get && !selected_bytes_known(q.request.data,q.request.mask));
     end
-    if(!r.denied && sparse_rules.size()) apply_sparse_rule(q.request,r);
+    if(!r.denied && sparse_rules.size()) apply_sparse_rule(q.request,r,q.user);
     if(r.denied) begin sparse_denials++; return r; end
     // Mutate only after validating the entire nominal transfer.
     base=q.request.address-q.request.address%B;
