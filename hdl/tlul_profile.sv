@@ -456,4 +456,39 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
       while(pending.try_get(r)) discarded_replies++;
     end
   endtask
+
+  // Opt-in checks use the actual instance widths.
+  bit strict_pins=0;
+  function automatic bit selected_bytes_known(input logic [DW-1:0] value,
+                                               input logic [DW/8-1:0] lanes);
+    for(int k=0;k<DW/8;k++)
+      if(lanes[k] && $isunknown(value[k*8+:8])) return 0;
+    return 1;
+  endfunction
+  function automatic bit mask_in_range(input request_t req);
+    logic [B-1:0] span;
+    int unsigned first;
+    first=int'(req.address%B);
+    span='0;
+    for(int k=0;k<B;k++)
+      span[k]=(k>=first && k<first+(1<<req.size));
+    return (req.size<=$clog2(B)) && (first%(1<<req.size)==0) &&
+      ((req.opcode==1) ? !(|(req.mask & ~span)) : req.mask==span);
+  endfunction
+  a_wide_control: assert property (@(posedge clk) disable iff (rst_n!==1'b1 || !strict_pins)
+    (1'b1) |-> (!$isunknown({a_valid,a_ready,d_valid,d_ready})));
+  c_wide_control: cover property (@(posedge clk) disable iff (rst_n!==1'b1 || !strict_pins)
+    (1'b1));
+  a_wide_request: assert property (@(posedge clk) disable iff (rst_n!==1'b1 || !strict_pins)
+    (a_valid) |-> (!$isunknown({a.opcode,a.size,a.source,a.address,a.mask,a.corrupt,a_user}) &&
+      (a.opcode inside {0,1,4}) && mask_in_range(a) &&
+      (a.opcode==4 ? !a.corrupt : selected_bytes_known(a.data,a.mask))));
+  c_wide_request: cover property (@(posedge clk) disable iff (rst_n!==1'b1 || !strict_pins)
+    (a_valid));
+  a_wide_reply: assert property (@(posedge clk) disable iff (rst_n!==1'b1 || !strict_pins)
+    (d_valid) |-> (!$isunknown({d.opcode,d.size,d.source,d.denied,d.corrupt,d_user}) &&
+      d.size<=$clog2(B) && (d.opcode inside {0,1}) &&
+      (d.opcode==0 ? !d.corrupt : (!d.denied || d.corrupt))));
+  c_wide_reply: cover property (@(posedge clk) disable iff (rst_n!==1'b1 || !strict_pins)
+    (d_valid));
 endinterface

@@ -96,3 +96,7 @@ See [prerequisites, fences and byte forwarding](spec/dependencies.md) for depend
 ## Byte range forwarding
 
 See [append_copy](spec/byte_copy.md) for mixed alignment, overlapping ranges and snapshot or streaming operation.
+
+## Parameterized pin checks
+
+Added 3 optional [pin assertions and trigger covers](spec/wide_checks.md) for tlul_mapped_if. Runtime verification is deferred.
