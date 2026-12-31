@@ -46,3 +46,7 @@ See [append_copy](byte_copy.md) for mixed alignment, overlapping ranges and snap
 ## Partial read results
 
 See [Extract partial TL-UL reads across faults and recycled source IDs](partial_reads.md). Runtime qualification remains NOT_RUN.
+
+## Timed request release
+
+See [Schedule TL UL request release cycles inside a mapped exchange](release_cycles.md). Runtime qualification remains NOT_RUN.

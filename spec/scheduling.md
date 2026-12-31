@@ -46,3 +46,7 @@ See [prerequisites, fences and byte forwarding](dependencies.md) for dependent r
 ## Byte range forwarding
 
 See [append_copy](byte_copy.md) for mixed alignment, overlapping ranges and snapshot or streaming operation.
+
+## Timed request release
+
+See [Schedule TL UL request release cycles inside a mapped exchange](release_cycles.md). Runtime qualification remains NOT_RUN.

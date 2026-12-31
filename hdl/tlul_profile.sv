@@ -220,7 +220,7 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
       output logic[UW-1:0] returned[$],syndromes[$],output int status,input bit allow_reuse=0,
       input bit bypass_busy=0,input bit order_overlaps=0,input int unsigned max_live=0,
       input bit ready_pattern[$]='{},input dependency_t dependencies[$]='{},
-      input int unsigned known_gets[$]='{});
+      input int unsigned known_gets[$]='{},release_cycles[$]='{});
     typedef int unsigned links_t[$];
     links_t incoming[],outgoing[];
     bit [B-1:0] copied[];
@@ -232,6 +232,8 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
     issue_order.delete(); completion_order.delete(); skipped.delete(); offered_items.delete();
     replies.delete(); returned.delete(); syndromes.delete(); status=1;
     if(flips.size() && flips.size()!=items.size()) return;
+    if(release_cycles.size() && release_cycles.size()!=items.size()) return;
+    foreach(release_cycles[k]) if($isunknown(release_cycles[k])) return;
     if(!budget || !items.size() || users.size()!=items.size()) return;
     foreach(ready_pattern[k]) any_ready|=ready_pattern[k];
     if(ready_pattern.size() && !any_ready) return;
@@ -275,7 +277,7 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
       fork
         begin
           @(negedge clk);
-          repeat(budget) begin
+          for(int unsigned cycle=0;cycle<budget;cycle++) begin
             // Select once per offer. Never change A during backpressure.
             if(selected<0 && (!max_live || slots.num()<max_live)) begin
               while(head<items.size() && issued[head]) head++;
@@ -283,7 +285,8 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
               for(int i=head;i<items.size();i++) begin
                 bit blocked;
                 if(issued[i]) continue;
-                blocked=slots.exists(items[i].source);
+                blocked=slots.exists(items[i].source) ||
+                        (release_cycles.size()!=0 && cycle<release_cycles[i]);
                 for(int m=0;m<incoming[i].size();m++)
                   if(!seen[dependencies[incoming[i][m]].parent]) blocked=1;
                 // A bypass must respect unissued predecessors as well as

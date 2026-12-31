@@ -14,6 +14,7 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
   bit bypass_busy,order_overlaps;
   int unsigned max_live;
   bit ready_pattern[$];
+  int unsigned release_cycles[$];
   int unsigned issue_order[$],completion_order[$],skipped[$];
   request_t offered_items[$];
   typedef types_t::dependency_t dependency_t;
@@ -280,6 +281,7 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     order_overlaps=src.order_overlaps;
     max_live=src.max_live;
     ready_pattern=src.ready_pattern;
+    release_cycles=src.release_cycles;
     skipped=src.skipped; dependencies=src.dependencies;
     known_gets=src.known_gets;
     offered_items=src.offered_items;
@@ -303,7 +305,7 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     if(bypass_busy!==other.bypass_busy) return 0;
     if(order_overlaps!==other.order_overlaps) return 0;
     if(max_live!==other.max_live) return 0;
-    if(ready_pattern!==other.ready_pattern) return 0;
+    if(ready_pattern!==other.ready_pattern || release_cycles!==other.release_cycles) return 0;
     if(known_gets!==other.known_gets) return 0;
     if(dependencies!==other.dependencies || skipped!==other.skipped ||
        offered_items!==other.offered_items) return 0;
@@ -353,7 +355,8 @@ class tlul_wide_driver #(int AW=32,DW=64,SW=8,UW=64) extends uvm_driver #(tlul_w
       req.started=$time;
       vif.exchange_with_flips(req.items,req.users,req.flips,req.budget,
                               req.replies,req.returned,req.syndromes,req.status,req.source_pool_size!=0,
-                              req.bypass_busy,req.order_overlaps,req.max_live,req.ready_pattern,req.dependencies,req.known_gets);
+                              req.bypass_busy,req.order_overlaps,req.max_live,req.ready_pattern,req.dependencies,req.known_gets,
+                              req.release_cycles);
       req.offered_items=vif.offered_items; req.skipped=vif.skipped;
       req.issue_order=vif.issue_order; req.completion_order=vif.completion_order;
       req.finished=$time;
