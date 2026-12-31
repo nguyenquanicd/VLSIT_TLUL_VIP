@@ -99,3 +99,7 @@ See [prerequisites, fences and byte forwarding](spec/dependencies.md) for depend
 ## Byte range forwarding
 
 See [append_copy](spec/byte_copy.md) for mixed alignment, overlapping ranges and snapshot or streaming operation.
+
+## Base pin checks
+
+See the [property inventory](spec/pin_checks.md) for strict_pins configuration, signal assumptions and runtime status.

@@ -1,3 +1,15 @@
-id,kind,expression,status
-TLUL_001,ASSERT,"a_valid && !a_ready |=> a_valid && $stable({a_address,a_opcode,a_mask,a_data})",NOT_RUN
-TLUL_002,COVER,"(a_valid && a_ready) || (d_valid && d_ready)",NOT_RUN
+id,kind,expression,status,label,disable_iff
+TLUL_001,ASSERT,"a_valid && !a_ready |=> a_valid && $stable({a_address,a_opcode,a_mask,a_data})",NOT_RUN,a_tlul_001,rst_n!==1'b1
+TLUL_002,COVER,(a_valid && a_ready) || (d_valid && d_ready),NOT_RUN,c_tlul_activity,rst_n!==1'b1
+A_TLUL_002,ASSERT,"(a_valid) |-> (a_opcode inside {0,1,4})",NOT_RUN,a_tlul_002,rst_n!==1'b1
+C_TLUL_FAULT_CONDITION,COVER,(a_valid),NOT_RUN,c_tlul_fault_condition,rst_n!==1'b1
+A_TLUL_HANDSHAKE,ASSERT,"(1) |-> (!$isunknown({a_valid,a_ready,d_valid,d_ready}))",NOT_RUN,a_tlul_handshake,rst_n!==1'b1 || !strict_pins
+C_TLUL_HANDSHAKE_TRIGGER,COVER,(1),NOT_RUN,c_tlul_handshake_trigger,rst_n!==1'b1 || !strict_pins
+A_TLUL_REQUEST,ASSERT,"(a_valid) |-> (!$isunknown({a_opcode,a_param,a_size,a_source,a_address,a_mask,a_corrupt}) && a_size<=2 && a_param==0)",NOT_RUN,a_tlul_request,rst_n!==1'b1 || !strict_pins
+C_TLUL_REQUEST_TRIGGER,COVER,(a_valid),NOT_RUN,c_tlul_request_trigger,rst_n!==1'b1 || !strict_pins
+A_TLUL_REPLY,ASSERT,"(d_valid) |-> (!$isunknown({d_opcode,d_size,d_source,d_denied,d_corrupt}) && d_size<=2 && d_opcode inside {0,1})",NOT_RUN,a_tlul_reply,rst_n!==1'b1 || !strict_pins
+C_TLUL_REPLY_TRIGGER,COVER,(d_valid),NOT_RUN,c_tlul_reply_trigger,rst_n!==1'b1 || !strict_pins
+A_TLUL_D_HOLD,ASSERT,"(d_valid && !d_ready) |=> (d_valid && $stable({d_opcode,d_source,d_size,d_data,d_denied,d_corrupt}))",NOT_RUN,a_tlul_d_hold,rst_n!==1'b1 || !strict_pins
+C_TLUL_D_HOLD_TRIGGER,COVER,(d_valid && !d_ready),NOT_RUN,c_tlul_d_hold_trigger,rst_n!==1'b1 || !strict_pins
+A_TLUL_EXTRA_HOLD,ASSERT,"(a_valid && !a_ready) |=> ($stable({a_size,a_source,a_param,a_corrupt}))",NOT_RUN,a_tlul_extra_hold,rst_n!==1'b1 || !strict_pins
+C_TLUL_EXTRA_HOLD_TRIGGER,COVER,(a_valid && !a_ready),NOT_RUN,c_tlul_extra_hold_trigger,rst_n!==1'b1 || !strict_pins
