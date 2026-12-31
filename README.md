@@ -95,3 +95,7 @@ See [passive register prediction](spec/prediction.md) for wide monitor connectio
 ## Explicit ordering
 
 See [prerequisites, fences and byte forwarding](spec/dependencies.md) for dependent requests within one window.
+
+## Byte range forwarding
+
+See [append_copy](spec/byte_copy.md) for mixed alignment, overlapping ranges and snapshot or streaming operation.

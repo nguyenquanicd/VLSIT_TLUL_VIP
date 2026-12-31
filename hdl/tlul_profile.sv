@@ -219,11 +219,12 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
       input logic[UW-1:0] flips[$],input int unsigned budget,output response_t replies[$],
       output logic[UW-1:0] returned[$],syndromes[$],output int status,input bit allow_reuse=0,
       input bit bypass_busy=0,input bit order_overlaps=0,input int unsigned max_live=0,
-      input bit ready_pattern[$]='{},input dependency_t dependencies[$]='{});
+      input bit ready_pattern[$]='{},input dependency_t dependencies[$]='{},
+      input int unsigned known_gets[$]='{});
     typedef int unsigned links_t[$];
     links_t incoming[],outgoing[];
     bit [B-1:0] copied[];
-    bit failed[];
+    bit failed[],check_data[];
     int slots[bit[SW-1:0]];
     bit issued[],seen[],done,fault,recycle,any_ready;
     int head,oldest,selected,phase_idx;
@@ -239,6 +240,11 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
     foreach(items[i]) begin
       if(request_error(items[i]) || (!recycle && slots.exists(items[i].source))) return;
       slots[items[i].source]=i;
+    end
+    check_data=new[items.size()];
+    foreach(known_gets[k]) begin
+      if(known_gets[k]>=items.size() || items[known_gets[k]].opcode!=4) return;
+      check_data[known_gets[k]]=1;
     end
     // Only forward dependencies are legal. Validate before offering A.
     foreach(dependencies[k]) begin
@@ -325,6 +331,11 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
               if(syndromes[i]!==0 || d.denied!==0 || d.corrupt!==0 ||
                  d.opcode!==(items[i].opcode==4?3'd1:3'd0) || d.size!==items[i].size) begin
                 failed[i]=1; status=2;
+              end
+              if(check_data[i]) for(int lane=0;lane<B;lane++) begin
+                if(items[i].mask[lane] && $isunknown(d.data[8*lane+:8])) begin
+                  failed[i]=1; status=2;
+                end
               end
               // Propagate failed prerequisites at the D handshake, even
               // if no more A scheduling cycles remain in the budget.

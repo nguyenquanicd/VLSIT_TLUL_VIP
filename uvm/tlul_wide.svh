@@ -18,6 +18,7 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
   request_t offered_items[$];
   typedef types_t::dependency_t dependency_t;
   dependency_t dependencies[$];
+  int unsigned known_gets[$];
   function bit depend(int unsigned parent,child,bit require_ok=1,
                       int unsigned src_lane=0,dst_lane=0,bytes=0);
     dependency_t dep;
@@ -77,6 +78,71 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     end
     return 1;
   endfunction
+  // Build both halves privately so a bad range or source collision
+  // cannot leave a partial window. Addresses are byte addresses.
+  function bit append_copy(input bit [AW-1:0] from_addr,to_addr,
+      input int unsigned length,input bit [SW-1:0] read_source,write_source,
+      input bit snapshot=1,input logic [UW-1:0] read_user='0,write_user='0);
+    self_t plan;
+    logic [7:0] zeros[$];
+    int first,split_at,rd,wr,hazard;
+    int unsigned ro,wo;
+    bit [AW+32:0] src_end,dst_end;
+    if(!length || length>32'h7fffffff) return 0;
+    src_end=from_addr; src_end+=length;
+    dst_end=to_addr; dst_end+=length;
+    if(src_end>((AW+33)'(1)<<AW) || dst_end>((AW+33)'(1)<<AW)) return 0;
+    plan=new("copy_plan");
+    plan.source_pool_size=source_pool_size;
+    plan.items=items; plan.users=users; plan.flips=flips;
+    first=items.size();
+    repeat(length) zeros.push_back(0);
+    if(!plan.append_bytes(0,from_addr,read_source,zeros,read_user)) return 0;
+    split_at=plan.items.size();
+    if(!plan.append_bytes(1,to_addr,write_source,zeros,write_user)) return 0;
+    // Intersect the read and write partitions in logical byte order.
+    rd=first; wr=split_at; ro=0; wo=0;
+    while(rd<split_at && wr<plan.items.size()) begin
+      int unsigned nr,nw,take;
+      nr=(1<<plan.items[rd].size)-ro;
+      nw=(1<<plan.items[wr].size)-wo;
+      take=nr<nw?nr:nw;
+      if(!plan.depend(rd,wr,1,plan.items[rd].address%(DW/8)+ro,
+                      plan.items[wr].address%(DW/8)+wo,take)) return 0;
+      if(take==nr) begin rd++; ro=0; end else ro+=take;
+      if(take==nw) begin wr++; wo=0; end else wo+=take;
+    end
+    if(rd!=split_at || wr!=plan.items.size()) return 0;
+    if(snapshot) begin
+      // A successful first Put gates the rest, avoiding an all-pairs fence.
+      for(int i=first;i<split_at;i++) begin
+        plan.known_gets.push_back(i);
+        if(!plan.depend(i,split_at)) return 0;
+      end
+      for(int i=split_at+1;i<plan.items.size();i++)
+        if(!plan.depend(split_at,i)) return 0;
+    end else begin
+      // For streaming copies protect every physical source byte until
+      // its read retires, including when the destination starts earlier.
+      hazard=first;
+      for(int i=split_at;i<plan.items.size();i++) begin
+        bit [AW:0] lo,hi;
+        lo=plan.items[i].address; hi=lo+((AW+1)'(1)<<plan.items[i].size);
+        while(hazard<split_at) begin
+          bit [AW:0] limit;
+          limit={1'b0,plan.items[hazard].address}+((AW+1)'(1)<<plan.items[hazard].size);
+          if(limit>lo) break;
+          hazard++;
+        end
+        for(int j=hazard;j<split_at && plan.items[j].address<hi;j++)
+          if(!plan.depend(j,i)) return 0;
+      end
+    end
+    items=plan.items; users=plan.users; flips=plan.flips;
+    foreach(plan.dependencies[i]) dependencies.push_back(plan.dependencies[i]);
+    foreach(plan.known_gets[i]) known_gets.push_back(plan.known_gets[i]);
+    return 1;
+  endfunction
   int unsigned budget=200000;
   int status;
   time started,finished;
@@ -112,6 +178,7 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     max_live=src.max_live;
     ready_pattern=src.ready_pattern;
     skipped=src.skipped; dependencies=src.dependencies;
+    known_gets=src.known_gets;
     offered_items=src.offered_items;
     issue_order=src.issue_order;
     completion_order=src.completion_order;
@@ -134,6 +201,7 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
     if(order_overlaps!==other.order_overlaps) return 0;
     if(max_live!==other.max_live) return 0;
     if(ready_pattern!==other.ready_pattern) return 0;
+    if(known_gets!==other.known_gets) return 0;
     if(dependencies!==other.dependencies || skipped!==other.skipped ||
        offered_items!==other.offered_items) return 0;
     if(issue_order!==other.issue_order) return 0;
@@ -182,7 +250,7 @@ class tlul_wide_driver #(int AW=32,DW=64,SW=8,UW=64) extends uvm_driver #(tlul_w
       req.started=$time;
       vif.exchange_with_flips(req.items,req.users,req.flips,req.budget,
                               req.replies,req.returned,req.syndromes,req.status,req.source_pool_size!=0,
-                              req.bypass_busy,req.order_overlaps,req.max_live,req.ready_pattern,req.dependencies);
+                              req.bypass_busy,req.order_overlaps,req.max_live,req.ready_pattern,req.dependencies,req.known_gets);
       req.offered_items=vif.offered_items; req.skipped=vif.skipped;
       req.issue_order=vif.issue_order; req.completion_order=vif.completion_order;
       req.finished=$time;

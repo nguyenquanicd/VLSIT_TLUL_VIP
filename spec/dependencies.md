@@ -29,7 +29,7 @@ On a 128-bit bus the four bytes from address 0x104 occupy lanes 4 through 7. Req
 * depend(parent,child) requires a successful response before the child can be offered. Pass zero as the third argument for ordering alone. Parents must precede children. The helper checks indices immediately. The scheduler validates the complete plan before driving.
 * For data forwarding, supply src_lane, dst_lane and bytes after require_ok. Lanes count from the least significant byte. A nonempty copy requires a Get parent and a PutFullData or PutPartialData child. Every copied byte must be enabled by both masks. Multiple rules can assemble disjoint destination ranges. Overlapping destinations, out-of-range lanes and invalid operation types reject the window with status 1. Unmapped bytes retain the original write payload.
 * fence(boundary,require_ok) adds a dependency from every earlier entry to every entry at or beyond boundary. The default waits for retirement regardless of response status. Set require_ok to suppress the later group on failure. Call fence after the last append. Its storage scales with the product of the group sizes.
-* For direct interface calls, pass a queue of dependency_t as the last argument of exchange_with_flips. Each entry contains parent, child, src_lane, dst_lane, bytes and require_ok in that order. The UVM helper places require_ok third for the common ordering-only case.
+* For direct interface calls, pass a queue of dependency_t as the dependencies argument of exchange_with_flips. Each entry contains parent, child, src_lane, dst_lane, bytes and require_ok in that order. The UVM helper places require_ok third for the common ordering-only case.
 
 ## Results
 
@@ -38,3 +38,7 @@ Data forwarding always requires a valid successful response. A denied, corrupt, 
 skipped lists canceled indices. These entries have no A or D handshake and retain unknown response placeholders. issue_order and completion_order contain actual handshake indices. offered_items follows issue_order and records the accepted A payload after merging bytes. The input items queue stays unchanged. Request integrity is encoded after merging and before optional flips. A timeout, reset or unexpected D source can leave partial results.
 
 These are scheduling policies local to the source. They do not create atomic bus transactions or prevent accesses by other managers. Runtime qualification remains pending.
+
+## Byte range forwarding
+
+See [append_copy](byte_copy.md) for mixed alignment, overlapping ranges and snapshot or streaming operation.

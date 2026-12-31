@@ -77,5 +77,6 @@
   ],
   "monitor_extension": "Source-local response recovery",
   "responder_api": "reply_to",
-  "responder_policy": "Out-of-order D responses"
+  "responder_policy": "Out-of-order D responses",
+  "byte_copy": "Wide TL-UL snapshot and streaming byte forwarding with overlap and failed-read handling"
 }

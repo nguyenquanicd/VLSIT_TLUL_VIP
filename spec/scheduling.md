@@ -42,3 +42,7 @@ The budget counts full sampled bus cycles. A last-cycle D handshake can finish t
 ## Explicit ordering
 
 See [prerequisites, fences and byte forwarding](dependencies.md) for dependent requests within one window.
+
+## Byte range forwarding
+
+See [append_copy](byte_copy.md) for mixed alignment, overlapping ranges and snapshot or streaming operation.
