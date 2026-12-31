@@ -47,3 +47,7 @@ See [append_copy](byte_copy.md) for mixed alignment, overlapping ranges and snap
 ## Parameterized pin checks
 
 Added 3 optional [pin assertions and trigger covers](wide_checks.md) for tlul_mapped_if. Runtime verification is deferred.
+
+## Optional mapped storage policy
+
+Enable the [sparse TL-UL target](sparse_target.md) for local replies, byte corruption tracking and region permissions. Use the captured consumer only in external mode.

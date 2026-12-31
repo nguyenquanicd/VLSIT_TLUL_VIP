@@ -23,3 +23,7 @@ Design reference — TileLink 1.8.1 TL-UL and project user extension. Runtime qu
 ## Scheduling and backpressure
 
 See [source reuse, masked dependencies and handshake traces](scheduling.md).
+
+## Optional mapped storage policy
+
+Enable the [sparse TL-UL target](sparse_target.md) for local replies, byte corruption tracking and region permissions. Use the captured consumer only in external mode.

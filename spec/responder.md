@@ -82,3 +82,7 @@ Each observation is a packet snapshot with a monotonically increasing ticket and
 AW, DW, SW and UW select address, data, source and user widths. Supply one user value per request. Optional flips are XOR masks applied after request USER encoding. An empty queue injects nothing. The direct task is exchange_with_flips. Configure both field maps for the connected device. Inspect returned, syndromes and replies in issue order.
 
 See [interface types and example](typed_uvm.md).
+
+## Optional mapped storage policy
+
+Enable the [sparse TL-UL target](sparse_target.md) for local replies, byte corruption tracking and region permissions. Use the captured consumer only in external mode.
