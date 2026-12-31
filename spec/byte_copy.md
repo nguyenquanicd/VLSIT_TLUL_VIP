@@ -43,3 +43,7 @@ See [Forward TL-UL scatter gather byte ranges through a shared read snapshot](sc
 ## Partial read results
 
 See [Extract partial TL-UL reads across faults and recycled source IDs](partial_reads.md). Runtime qualification remains NOT_RUN.
+
+## Streaming scatter and gather
+
+See [Stream TL UL scatter gather copies across multiple arbitrary spans](stream_scatter.md). Runtime qualification remains NOT_RUN.

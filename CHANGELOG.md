@@ -124,3 +124,7 @@ See [Select TL UL sparse replies by source opcode and active byte lanes](spec/sp
 ## Timed request release
 
 See [Schedule TL UL request release cycles inside a mapped exchange](spec/release_cycles.md). Runtime qualification remains NOT_RUN.
+
+## Streaming scatter and gather
+
+See [Stream TL UL scatter gather copies across multiple arbitrary spans](spec/stream_scatter.md). Runtime qualification remains NOT_RUN.

@@ -4,7 +4,7 @@ Use append_scatter_copy on tlul_wide_item. Pass input addresses, input lengths, 
 
 The planner concatenates the inputs in list order and partitions that stream in output order. Every range starts a separate naturally aligned transfer plan. Source numbers advance across ranges unless source_pool_size selects recycling, in which case each range starts at the corresponding pool base. Invalid layouts or source conflicts leave the original command intact.
 
-The [copy dependency policy](byte_copy.md) applies to the whole list. Every selected input byte must return known and every read must succeed before any write. The first successful Put releases later writes. There is no rollback or protection against external writers. Streaming without a snapshot is restricted to one input and one output. Use fences when composing with earlier operations.
+The [copy dependency policy](byte_copy.md) applies to the whole list. In snapshot mode every selected input byte must return known and every read must succeed before any write. The first successful Put releases later writes. Streaming mode instead protects each write with its forwarding and physical overlap dependencies across all spans. Writes have no rollback or isolation from external writers. Use fences when composing with earlier operations.
 
 The example redistributes 32 bytes, writing back into two input ranges and a third destination.
 
@@ -25,3 +25,7 @@ The example redistributes 32 bytes, writing back into two input ranges and a thi
 
 
 Runtime qualification remains NOT_RUN.
+
+## Streaming scatter and gather
+
+See [Stream TL UL scatter gather copies across multiple arbitrary spans](stream_scatter.md). Runtime qualification remains NOT_RUN.

@@ -108,13 +108,12 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
       input logic [UW-1:0] read_user='0,write_user='0,input bit snapshot=1);
     self_t plan;
     logic [7:0] zeros[$];
-    int first,split_at,rd,wr,hazard;
+    int first,split_at,rd,wr;
     int unsigned ro,wo;
     longint unsigned totals[2];
     bit [AW+32:0] limit,stop;
     if(!inputs_q.size() || !outputs_q.size() ||
-       inputs_q.size()!=input_lengths.size() || outputs_q.size()!=output_lengths.size() ||
-       (!snapshot && (inputs_q.size()!=1 || outputs_q.size()!=1))) return 0;
+       inputs_q.size()!=input_lengths.size() || outputs_q.size()!=output_lengths.size()) return 0;
     limit=(AW+33)'(1)<<AW;
     for(int side_idx=0;side_idx<2;side_idx++) begin
       totals[side_idx]=0;
@@ -125,7 +124,7 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
         n=side_idx?output_lengths[i]:input_lengths[i];
         stop=base; stop+=n;
         totals[side_idx]+=n;
-        if(!n || stop>limit || totals[side_idx]>32'h7fffffff) return 0;
+        if($isunknown(n) || !n || stop>limit || totals[side_idx]>32'h7fffffff) return 0;
         if(side_idx) for(int j=0;j<i;j++)
           if(outputs_q[j]<stop && (AW+33)'(outputs_q[j])+output_lengths[j]>base)
             return 0;
@@ -173,20 +172,30 @@ class tlul_wide_item #(int AW=32,DW=64,SW=8,UW=64) extends uvm_sequence_item;
       for(int i=split_at+1;i<plan.items.size();i++)
         if(!plan.depend(split_at,i)) return 0;
     end else begin
-      // For streaming copies protect every physical source byte until
-      // its read retires, including when the destination starts earlier.
-      hazard=first;
-      for(int i=split_at;i<plan.items.size();i++) begin
-        bit [AW:0] lo,hi;
-        lo=plan.items[i].address; hi=lo+((AW+1)'(1)<<plan.items[i].size);
-        while(hazard<split_at) begin
-          bit [AW:0] limit;
-          limit={1'b0,plan.items[hazard].address}+((AW+1)'(1)<<plan.items[hazard].size);
-          if(limit>lo) break;
-          hazard++;
+      // Physical hazards use address order, while forwarding above uses list order.
+      typedef struct packed {
+        bit [AW:0] low,high;
+        int index;
+      } extent_t;
+      extent_t reads[$],writes[$];
+      int first_live;
+      for(int i=first;i<plan.items.size();i++) begin
+        extent_t interval;
+        interval.low=plan.items[i].address;
+        interval.high=interval.low+((AW+1)'(1)<<plan.items[i].size);
+        interval.index=i;
+        if(i<split_at) reads.push_back(interval);
+        else writes.push_back(interval);
+      end
+      reads.sort() with (item.low);
+      writes.sort() with (item.low);
+      first_live=0;
+      foreach(writes[i]) begin
+        while(first_live<reads.size() && reads[first_live].high<=writes[i].low) first_live++;
+        for(int j=first_live;j<reads.size() && reads[j].low<writes[i].high;j++) begin
+          if(reads[j].high>writes[i].low &&
+             !plan.depend(reads[j].index,writes[i].index)) return 0;
         end
-        for(int j=hazard;j<split_at && plan.items[j].address<hi;j++)
-          if(!plan.depend(j,i)) return 0;
       end
     end
     items=plan.items; users=plan.users; flips=plan.flips;
