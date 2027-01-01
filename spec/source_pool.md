@@ -76,3 +76,7 @@ See [Schedule TL UL request release cycles inside a mapped exchange](release_cyc
 ## Sparse rules for USER and size
 
 See [Match TL UL sparse reply rules on request metadata and size](metadata_rules.md). Runtime qualification remains NOT_RUN.
+
+## Sharing a target among hosts
+
+See the [multi-host socket](host_socket.md) for source namespace separation, round-robin requests and out-of-order reply routing.

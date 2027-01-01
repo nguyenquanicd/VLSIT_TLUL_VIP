@@ -678,3 +678,129 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
   c_wide_reply: cover property (@(posedge clk) disable iff (rst_n!==1'b1 || !strict_pins)
     (d_valid));
 endinterface
+
+// Merge hosts onto one target while keeping their source ID spaces distinct.
+module tlul_host_socket #(
+  parameter int N=2, AW=32, DW=64, SW=8, UW=64,
+  parameter bit REMAP_INTEGRITY=0
+)(
+  input logic clk, rst_n,
+  tlul_mapped_if hosts[N],
+  tlul_mapped_if target,
+  output logic [N-1:0] bad_host_source,
+  output logic bad_target_source
+);
+  timeunit 1ns; timeprecision 1ps;
+  localparam int HOST_SW=SW-$clog2(N);
+  localparam logic [SW-1:0] HOST_MASK={SW{1'b1}} >> $clog2(N);
+  typedef tlul_bus_types_pkg::geometry #(AW,DW,SW,UW) geometry_t;
+  typedef geometry_t::request_t request_t;
+  typedef geometry_t::response_t response_t;
+
+  wire [N-1:0] offered, eligible, accept_reply, reply_match;
+  wire request_ready=target.a_ready, reply_valid=target.d_valid;
+  wire request_t requests[N];
+  wire [UW-1:0] users[N];
+  wire response_t tagged_reply=target.d;
+  wire [UW-1:0] tagged_user=target.d_user;
+  wire [SW-1:0] reply_tag=tagged_reply.source >> HOST_SW;
+  response_t reply, reply_delta;
+  request_t outgoing, original, request_delta;
+  logic [UW-1:0] outgoing_user;
+  int unsigned cursor, held_host;
+  int selected;
+  bit holding;
+
+  initial begin
+    if (N<1 || HOST_SW<1 || target.AW!=AW || target.DW!=DW ||
+        target.SW!=SW || target.UW!=UW)
+      $fatal(1,"Invalid TL-UL host socket geometry");
+  end
+
+  for (genvar port=0; port<N; port++) begin : gen_host
+    initial begin
+      if (hosts[port].AW!=AW || hosts[port].DW!=DW ||
+          hosts[port].SW!=SW || hosts[port].UW!=UW)
+        $fatal(1,"Invalid TL-UL host socket port geometry");
+    end
+    assign requests[port]=hosts[port].a;
+    assign users[port]=hosts[port].a_user;
+    assign offered[port]=hosts[port].a_valid===1'b1;
+    assign accept_reply[port]=hosts[port].d_ready;
+    assign bad_host_source[port]=rst_n===1'b1 && offered[port] &&
+      ($isunknown(requests[port].source) || (requests[port].source & ~HOST_MASK)!=0);
+    assign eligible[port]=offered[port] && !bad_host_source[port];
+    assign reply_match[port]=reply_tag===SW'(port);
+
+    assign hosts[port].a_ready=(selected==port) && request_ready;
+    assign hosts[port].d_valid=rst_n===1'b1 && reply_valid && reply_match[port];
+    assign hosts[port].d=reply_match[port]?reply:'0;
+    if (REMAP_INTEGRITY) begin : gen_reply_integrity
+      // Adjust only check bits affected by the source ID rewrite.
+      assign hosts[port].d_user=reply_match[port]?
+        tagged_user ^ hosts[port].response_map.encode(reply_delta,'0) ^
+                      hosts[port].response_map.encode('0,'0) : '0;
+    end else begin : gen_reply_passthrough
+      assign hosts[port].d_user=reply_match[port]?tagged_user:'0;
+    end
+  end
+
+  always_comb begin
+    selected=-1;
+    if (rst_n===1'b1) begin
+      if (holding) begin
+        if (eligible[held_host]) selected=int'(held_host);
+      end else begin
+        for (int step=0; step<N; step++) begin
+          int unsigned candidate;
+          candidate=(cursor+step)%N;
+          if (selected<0 && eligible[candidate]) selected=int'(candidate);
+        end
+      end
+    end
+
+    original='0;
+    outgoing_user='0;
+    if (selected>=0) begin
+      original=requests[selected];
+      outgoing_user=users[selected];
+    end
+    outgoing=original;
+    if (selected>=0) outgoing.source=original.source | (SW'(selected) << HOST_SW);
+
+    request_delta='0;
+    request_delta.source=outgoing.source ^ original.source;
+    reply=tagged_reply;
+    reply.source=tagged_reply.source & HOST_MASK;
+    reply_delta='0;
+    reply_delta.source=tagged_reply.source ^ reply.source;
+    bad_target_source=rst_n===1'b1 && reply_valid===1'b1 && reply_match=='0;
+  end
+
+  // The mapped link initializes A valid and D ready for standalone use.
+  always @* begin
+    target.a_valid=selected>=0;
+    target.a=outgoing;
+    target.a_user=outgoing_user;
+    if (REMAP_INTEGRITY)
+      target.a_user=outgoing_user ^ target.request_map.encode(request_delta,'0) ^
+                                    target.request_map.encode('0,'0);
+    target.d_ready=rst_n===1'b1 && |(reply_match & accept_reply);
+  end
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      cursor<=0;
+      held_host<=0;
+      holding<=0;
+    end else if (selected>=0) begin
+      if (request_ready===1'b1) begin
+        cursor<=(selected+1)%N;
+        holding<=0;
+      end else begin
+        held_host<=selected;
+        holding<=1;
+      end
+    end
+  end
+endmodule
