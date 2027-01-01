@@ -140,3 +140,7 @@ See [Mixed sparse and external TL-UL regions](spec/mixed_regions.md). Runtime qu
 ## TL-UL multi-host socket
 
 Merge requests round robin and route out-of-order D replies by a source ID tag, with optional USER integrity adjustment. See [host socket](spec/host_socket.md).
+
+## TL-UL device socket
+
+Route requests by address, track outstanding sources, merge out-of-order target responses and generate local denied completions. See [device socket](spec/device_socket.md).

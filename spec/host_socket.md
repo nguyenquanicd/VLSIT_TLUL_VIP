@@ -9,3 +9,5 @@ The socket chooses A offers round robin and holds an offered port through downst
 USER passes through by default. If USER check fields depend on source bits, enable `REMAP_INTEGRITY` and configure identical request maps and identical response maps across the links before traffic. The socket adjusts the existing USER checks for the source rewrite, preserving other attributes and the original syndrome so injected integrity faults remain visible. Use the mapped target's existing integrity policies for response generation and error handling.
 
 [OpenTitan TL-UL source identifiers and M:1 sockets](https://opentitan.org/book/hw/ip/tlul/)
+
+Use the [one-to-many device socket](device_socket.md) on the downstream link to route requests to several devices by address.

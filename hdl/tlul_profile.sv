@@ -804,3 +804,185 @@ module tlul_host_socket #(
     end
   end
 endmodule
+
+// Decode a host request by address and arbitrate independent device replies.
+module tlul_device_socket #(
+  parameter int N=2, AW=32, DW=64, SW=8, UW=64, MAX_LIVE=16,
+  parameter logic [AW-1:0] LOW[N]='{default:'0},
+  parameter logic [AW-1:0] HIGH[N]='{default:'1}
+)(
+  input logic clk, rst_n,
+  tlul_mapped_if host,
+  tlul_mapped_if targets[N],
+  output logic decode_error,
+  output logic [N-1:0] bad_target_response
+);
+  timeunit 1ns; timeprecision 1ps;
+  localparam int LOCAL_REPLY=N;
+  typedef tlul_bus_types_pkg::geometry #(AW,DW,SW,UW) geometry_t;
+  typedef geometry_t::request_t request_t;
+  typedef geometry_t::response_t response_t;
+  wire request_t offered=host.a;
+  wire [UW-1:0] offered_user=host.a_user;
+  wire response_t device_reply[N];
+  wire [UW-1:0] device_user[N];
+  wire [N-1:0] device_ready, device_valid;
+
+  logic [MAX_LIVE-1:0] live;
+  logic [SW-1:0] source[MAX_LIVE];
+  int unsigned route[MAX_LIVE];
+  logic [2:0] local_size[MAX_LIVE];
+  bit local_get[MAX_LIVE];
+  int free_slot, destination, reply_slot[N+1], selected_reply;
+  int unsigned reply_cursor, local_cursor, buffered_slot;
+  bit request_enabled, a_fire, d_fire, can_buffer, early_reply[N];
+  bit buffer_valid;
+  response_t buffered_reply, local_reply;
+  logic [UW-1:0] buffered_user;
+
+  initial begin
+    if (N<1 || MAX_LIVE<1 || host.AW!=AW || host.DW!=DW ||
+        host.SW!=SW || host.UW!=UW)
+      $fatal(1,"Invalid TL-UL device socket geometry");
+  end
+  for (genvar port=0; port<N; port++) begin : gen_device
+    initial begin
+      if ($isunknown({LOW[port],HIGH[port]}) || LOW[port]>HIGH[port] ||
+          targets[port].AW!=AW || targets[port].DW!=DW ||
+          targets[port].SW!=SW || targets[port].UW!=UW)
+        $fatal(1,"Invalid TL-UL device socket port");
+    end
+    assign device_ready[port]=targets[port].a_ready;
+    assign device_valid[port]=targets[port].d_valid;
+    assign device_reply[port]=targets[port].d;
+    assign device_user[port]=targets[port].d_user;
+    // Mapped interfaces initialize these controls for standalone use.
+    always @* begin
+      targets[port].a_valid=request_enabled && destination==port;
+      targets[port].a=offered;
+      targets[port].a_user=offered_user;
+      targets[port].d_ready=selected_reply==port;
+    end
+    assign bad_target_response[port]=rst_n===1'b1 && device_valid[port]===1'b1 &&
+      (reply_slot[port]<0 || (early_reply[port] && selected_reply==port && !a_fire));
+  end
+
+  always_comb begin
+    int matches;
+    bit source_busy;
+    matches=0;
+    destination=LOCAL_REPLY;
+    for (int port=0; port<N; port++) begin
+      if ((offered.address>=LOW[port] && offered.address<=HIGH[port])===1'b1) begin
+        matches++;
+        destination=port;
+      end
+    end
+    if (matches!=1 || $isunknown(offered.address)) destination=LOCAL_REPLY;
+
+    free_slot=-1;
+    source_busy=0;
+    for (int slot=0; slot<MAX_LIVE; slot++) begin
+      if (!live[slot] && free_slot<0) free_slot=slot;
+      if (live[slot] && source[slot]===offered.source) source_busy=1;
+    end
+    request_enabled=rst_n===1'b1 && host.a_valid===1'b1 && free_slot>=0 &&
+                    !source_busy && !$isunknown(offered.source);
+    decode_error=rst_n===1'b1 && host.a_valid===1'b1 && destination==LOCAL_REPLY;
+  end
+  assign host.a_ready=request_enabled &&
+    ((destination==LOCAL_REPLY) || (device_ready[destination]===1'b1));
+  assign a_fire=host.a_ready;
+
+  assign host.d_valid=rst_n===1'b1 && buffer_valid;
+  assign host.d=buffered_reply;
+  assign host.d_user=buffered_user;
+  assign d_fire=host.d_valid && host.d_ready===1'b1;
+  assign can_buffer=!buffer_valid || d_fire;
+
+  always_comb begin
+    for (int port=0; port<=N; port++) reply_slot[port]=-1;
+    for (int slot=0; slot<MAX_LIVE; slot++) begin
+      if (!live[slot] || (buffer_valid && buffered_slot==slot)) continue;
+      if (route[slot]!=LOCAL_REPLY && device_valid[route[slot]]===1'b1 &&
+          device_reply[route[slot]].source===source[slot])
+        reply_slot[route[slot]]=slot;
+    end
+
+    for (int step=0; step<MAX_LIVE; step++) begin
+      int unsigned slot;
+      slot=(local_cursor+step)%MAX_LIVE;
+      if (reply_slot[LOCAL_REPLY]<0 && live[slot] && route[slot]==LOCAL_REPLY &&
+          (!buffer_valid || buffered_slot!=slot)) reply_slot[LOCAL_REPLY]=int'(slot);
+    end
+
+    for (int port=0; port<N; port++) begin
+      // A device may offer its reply in the same cycle as its A handshake.
+      early_reply[port]=reply_slot[port]<0 && request_enabled && destination==port &&
+                        device_valid[port]===1'b1 &&
+                        device_reply[port].source===offered.source;
+      if (early_reply[port]) reply_slot[port]=free_slot;
+    end
+
+    selected_reply=-1;
+    if (rst_n===1'b1 && can_buffer) begin
+      for (int step=0; step<=N; step++) begin
+        int unsigned port;
+        port=(reply_cursor+step)%(N+1);
+        if (selected_reply<0 && reply_slot[port]>=0) selected_reply=int'(port);
+      end
+    end
+
+    local_reply='0;
+    if (selected_reply==LOCAL_REPLY) begin
+      int slot;
+      slot=reply_slot[LOCAL_REPLY];
+      local_reply.source=source[slot];
+      local_reply.size=local_size[slot];
+      local_reply.opcode=local_get[slot]?3'd1:3'd0;
+      local_reply.denied=1;
+      local_reply.corrupt=local_get[slot];
+    end
+  end
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      live<='0;
+      buffer_valid<=0;
+      buffered_slot<=0;
+      buffered_reply<='0;
+      buffered_user<='0;
+      reply_cursor<=0;
+      local_cursor<=0;
+    end else begin
+      if (a_fire) begin
+        live[free_slot]<=1;
+        source[free_slot]<=offered.source;
+        route[free_slot]<=destination;
+        local_size[free_slot]<=offered.size;
+        local_get[free_slot]<=offered.opcode===3'd4;
+      end
+      if (d_fire) begin
+        live[buffered_slot]<=0;
+        buffer_valid<=0;
+      end
+      if (selected_reply==LOCAL_REPLY) begin
+        buffered_reply<=local_reply;
+        buffered_user<=host.response_map.encode(local_reply,'0);
+        buffered_slot<=reply_slot[LOCAL_REPLY];
+        buffer_valid<=1;
+        reply_cursor<=0;
+        local_cursor<=(reply_slot[LOCAL_REPLY]+1)%MAX_LIVE;
+      end else if (selected_reply>=0) begin
+        // A device must accept the request before or with its D transfer.
+        if (!early_reply[selected_reply] || a_fire) begin
+          buffered_reply<=device_reply[selected_reply];
+          buffered_user<=device_user[selected_reply];
+          buffered_slot<=reply_slot[selected_reply];
+          buffer_valid<=1;
+        end
+        reply_cursor<=selected_reply+1;
+      end
+    end
+  end
+endmodule
