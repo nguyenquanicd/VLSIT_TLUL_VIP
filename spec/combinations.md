@@ -64,3 +64,7 @@ See [Stream TL UL scatter gather copies across multiple arbitrary spans](stream_
 ## Sparse rules for USER and size
 
 See [Match TL UL sparse reply rules on request metadata and size](metadata_rules.md). Runtime qualification remains NOT_RUN.
+
+## Mixed sparse and external regions
+
+See [Mixed sparse and external TL-UL regions](mixed_regions.md). Runtime qualification remains NOT_RUN.

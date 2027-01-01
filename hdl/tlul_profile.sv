@@ -399,6 +399,7 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
     sparse_addr_t low,high;
     bit readable,writable;
     int unsigned latency;
+    bit external_reply;
   } sparse_region_t;
   sparse_region_t sparse_regions[$];
   logic [7:0] sparse_bytes[sparse_addr_t];
@@ -471,19 +472,50 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
   endfunction
 
   function automatic void add_sparse_region(input sparse_addr_t low,high,
-      input bit readable,writable,input int unsigned latency=0);
+      input bit readable,writable,input int unsigned latency=0,input bit external_reply=0);
     sparse_region_t region;
     if(target_running || low>high) $fatal(1,"Invalid or late TL-UL region");
     foreach(sparse_regions[i])
       if(low<=sparse_regions[i].high && high>=sparse_regions[i].low)
         $fatal(1,"Overlapping TL-UL regions");
-    region='{low,high,readable,writable,latency};
+    region='{low,high,readable,writable,latency,external_reply};
     sparse_regions.push_back(region);
+  endfunction
+
+  function automatic void add_external_region(input sparse_addr_t low,high,
+      input bit readable=1,writable=1,input int unsigned latency=0);
+    add_sparse_region(low,high,readable,writable,latency,1);
+  endfunction
+
+  function automatic int find_sparse_region(input request_t req);
+    sparse_addr_t last_byte;
+    last_byte=req.address+((1<<req.size)-1);
+    foreach(sparse_regions[i])
+      if(req.address>=sparse_regions[i].low && last_byte<=sparse_regions[i].high) return i;
+    return -1;
+  endfunction
+
+  function automatic bit region_permits(input int index,input bit is_get);
+    return is_get?sparse_regions[index].readable:sparse_regions[index].writable;
+  endfunction
+
+  function automatic int external_region(input captured_t q);
+    bit is_get;
+    int index;
+    is_get=q.request.opcode==4;
+    if(q.malformed || (deny_bad_integrity && q.syndrome!==0) ||
+       $isunknown(q.request.corrupt) || (is_get && q.request.corrupt) ||
+       (!is_get && !selected_bytes_known(q.request.data,q.request.mask))) return -1;
+    index=find_sparse_region(q.request);
+    if(index<0) return -1;
+    if(!sparse_regions[index].external_reply || !region_permits(index,is_get)) return -1;
+    return index;
   endfunction
 
   function automatic reply_t sparse_response(input captured_t q);
     reply_t r;
-    sparse_addr_t base,addr,last_byte;
+    sparse_addr_t base,addr;
+    int index;
     bit is_get,allowed;
     r='0; r.ticket=q.ticket;
     r.user=(q.user & sparse_echo_mask) | (sparse_user & ~sparse_echo_mask);
@@ -493,14 +525,11 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
              $isunknown(q.request.corrupt) ||
              (q.request.corrupt && (is_get || !sparse_track_corrupt));
     if(!r.denied) begin
-      last_byte=q.request.address+((1<<q.request.size)-1);
+      index=find_sparse_region(q.request);
       allowed=!sparse_regions.size();
-      foreach(sparse_regions[i]) begin
-        if(q.request.address<sparse_regions[i].low || last_byte>sparse_regions[i].high)
-          continue;
-        allowed=is_get?sparse_regions[i].readable:sparse_regions[i].writable;
-        r.latency=sparse_regions[i].latency;
-        break;
+      if(index>=0) begin
+        allowed=!sparse_regions[index].external_reply && region_permits(index,is_get);
+        r.latency=sparse_regions[index].latency;
       end
       r.denied=!allowed || (!is_get && !selected_bytes_known(q.request.data,q.request.mask));
     end
@@ -531,7 +560,7 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
     captured_t outstanding[tag_t],q;
     tag_t sources[bit[SW-1:0]],current,schedule[$],t;
     reply_t replies[tag_t],r;
-    int unsigned phase_idx;
+    int unsigned external_latency[tag_t],phase_idx;
     bit pattern[$],any_ready;
     bit local_store;
     local_store=sparse_mode;
@@ -546,7 +575,8 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
       if(pattern.size()) phase_idx=(phase_idx+1)%pattern.size();
       while(pending.try_get(r)) begin
         t=r.ticket;
-        if(local_store || !outstanding.exists(t) || replies.exists(t)) begin discarded_replies++; continue; end
+        if(!external_latency.exists(t) || replies.exists(t)) begin discarded_replies++; continue; end
+        if(r.latency<external_latency[t]) r.latency=external_latency[t];
         replies[t]=r; schedule.push_back(t);
       end
       for(int j=0;j<schedule.size();j++) begin
@@ -565,7 +595,8 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
       @(posedge clk);
       if(d_valid && d_ready===1) begin
         if(sources.exists(d.source) && sources[d.source]==current) sources.delete(d.source);
-        outstanding.delete(current); replies.delete(current); d_valid<=0;
+        outstanding.delete(current); replies.delete(current); external_latency.delete(current);
+        d_valid<=0;
       end
       if(a_valid===1 && a_ready) begin
         q.ticket=next_ticket++; q.request=a; q.user=a_user;
@@ -574,9 +605,19 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
         if(!$isunknown(a.source) && !sources.exists(a.source)) sources[a.source]=q.ticket;
         outstanding[q.ticket]=q;
         if(local_store) begin
-          replies[q.ticket]=sparse_response(q);
-          schedule.push_back(q.ticket);
-        end else captured.put(q);
+          int index;
+          index=external_region(q);
+          if(index>=0) begin
+            external_latency[q.ticket]=sparse_regions[index].latency;
+            captured.put(q);
+          end else begin
+            replies[q.ticket]=sparse_response(q);
+            schedule.push_back(q.ticket);
+          end
+        end else begin
+          external_latency[q.ticket]=0;
+          captured.put(q);
+        end
       end
     end
   endtask

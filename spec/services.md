@@ -50,7 +50,7 @@ Added 3 optional [pin assertions and trigger covers](wide_checks.md) for tlul_ma
 
 ## Optional mapped storage policy
 
-Enable the [sparse TL-UL target](sparse_target.md) for local replies, byte corruption tracking and region permissions. Use the captured consumer only in external mode.
+Enable the [sparse TL-UL target](sparse_target.md) for local replies, byte corruption tracking and region permissions. Use one captured consumer in external mode or for mapped external regions.
 
 ## Masked byte writes
 
@@ -79,3 +79,7 @@ See [Stream TL UL scatter gather copies across multiple arbitrary spans](stream_
 ## Sparse rules for USER and size
 
 See [Match TL UL sparse reply rules on request metadata and size](metadata_rules.md). Runtime qualification remains NOT_RUN.
+
+## Mixed sparse and external regions
+
+See [Mixed sparse and external TL-UL regions](mixed_regions.md). Runtime qualification remains NOT_RUN.

@@ -1,6 +1,6 @@
 # Mapped TL-UL storage responder
 
-Set sparse_mode before target() starts. The default mode retains the external captured and pending mailbox API. In sparse mode the target schedules its own replies. External replies are discarded. Configure the integrity maps for the connected bus before traffic.
+Set sparse_mode before target() starts. The default mode retains the external captured and pending mailbox API. In sparse mode the target schedules its own replies for local storage. Add external regions to allow selected requests to use the external mailbox API. Configure the integrity maps for the connected bus before traffic.
 
 ```systemverilog
   logic clk,rst_n;
@@ -44,3 +44,7 @@ See [Select TL UL sparse replies by source opcode and active byte lanes](sparse_
 ## Sparse rules for USER and size
 
 See [Match TL UL sparse reply rules on request metadata and size](metadata_rules.md). Runtime qualification remains NOT_RUN.
+
+## Mixed sparse and external regions
+
+See [Mixed sparse and external TL-UL regions](mixed_regions.md). Runtime qualification remains NOT_RUN.

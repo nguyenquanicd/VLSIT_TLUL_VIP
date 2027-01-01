@@ -26,4 +26,8 @@ See [source reuse, masked dependencies and handshake traces](scheduling.md).
 
 ## Optional mapped storage policy
 
-Enable the [sparse TL-UL target](sparse_target.md) for local replies, byte corruption tracking and region permissions. Use the captured consumer only in external mode.
+Enable the [sparse TL-UL target](sparse_target.md) for local replies, byte corruption tracking and region permissions. Use one captured consumer in external mode or for mapped external regions.
+
+## Mixed sparse and external regions
+
+See [Mixed sparse and external TL-UL regions](mixed_regions.md). Runtime qualification remains NOT_RUN.
