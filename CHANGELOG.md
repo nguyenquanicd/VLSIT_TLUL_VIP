@@ -144,3 +144,7 @@ Merge requests round robin and route out-of-order D replies by a source ID tag, 
 ## TL-UL device socket
 
 Route requests by address, track outstanding sources, merge out-of-order target responses and generate local denied completions. See [device socket](spec/device_socket.md).
+
+## Independent-clock TL-UL link
+
+Buffer request and response channels independently across clock domains, preserving fields and flushing both directions on reset. See [async link](spec/async_link.md).

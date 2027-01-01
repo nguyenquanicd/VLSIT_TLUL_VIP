@@ -11,3 +11,5 @@ Unknown, unsolicited and wrong-target response IDs assert `bad_target_response`.
 Use [the multi-host socket](host_socket.md) upstream when several hosts need to share this address map. Each composed host sees its original source ID on D.
 
 [OpenTitan TL-UL 1:N sockets and source routing](https://opentitan.org/book/hw/ip/tlul/#tl-ul-socket-1n)
+
+Place an [independent-clock link](async_link.md) on a host or device leg that uses another clock domain.

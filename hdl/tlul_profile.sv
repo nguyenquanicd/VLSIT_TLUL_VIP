@@ -986,3 +986,124 @@ module tlul_device_socket #(
     end
   end
 endmodule
+
+// Single-channel FIFO used independently in the A and D directions.
+module tlul_cdc_fifo #(
+  parameter int WIDTH=1, DEPTH=4, SYNC_STAGES=2
+)(
+  input logic write_clk,write_rst_n,write_valid,
+  input logic [WIDTH-1:0] write_payload,
+  output wire write_ready,
+  input logic read_clk,read_rst_n,read_ready,
+  output wire read_valid,
+  output wire [WIDTH-1:0] read_payload
+);
+  timeunit 1ns; timeprecision 1ps;
+  localparam int INDEX_BITS=DEPTH>=2?$clog2(DEPTH):1;
+  localparam int STAGES=SYNC_STAGES>=2?SYNC_STAGES:2;
+  typedef logic [INDEX_BITS:0] pointer_t;
+  // A full FIFO has the same index and the opposite wrap phase.
+  localparam pointer_t FULL_MASK={2'b11,{(INDEX_BITS-1){1'b0}}};
+  logic [WIDTH-1:0] storage[DEPTH];
+  pointer_t write_ptr,read_ptr,write_gray,read_gray;
+  (* ASYNC_REG = "TRUE" *) pointer_t write_seen[STAGES],read_seen[STAGES];
+
+  initial if (WIDTH<1 || DEPTH<2 || (DEPTH & (DEPTH-1)) || SYNC_STAGES<2)
+    $fatal(1,"Invalid TL-UL FIFO geometry");
+
+  function automatic pointer_t gray(input pointer_t value);
+    return value ^ (value >> 1);
+  endfunction
+
+  assign write_ready=write_rst_n && write_gray!=(read_seen[STAGES-1] ^ FULL_MASK);
+  assign read_valid=read_rst_n && read_gray!=write_seen[STAGES-1];
+  assign read_payload=read_valid?storage[read_ptr[INDEX_BITS-1:0]]:'0;
+
+  always_ff @(posedge write_clk or negedge write_rst_n) begin
+    if (!write_rst_n) begin
+      write_ptr<='0;
+      write_gray<='0;
+      foreach (read_seen[i]) read_seen[i]<='0;
+    end else begin
+      read_seen[0]<=read_gray;
+      for (int stage=1;stage<STAGES;stage++) read_seen[stage]<=read_seen[stage-1];
+      if (write_valid===1'b1 && write_ready===1'b1) begin
+        storage[write_ptr[INDEX_BITS-1:0]]<=write_payload;
+        write_ptr<=write_ptr+1'b1;
+        write_gray<=gray(write_ptr+1'b1);
+      end
+    end
+  end
+
+  always_ff @(posedge read_clk or negedge read_rst_n) begin
+    if (!read_rst_n) begin
+      read_ptr<='0;
+      read_gray<='0;
+      foreach (write_seen[i]) write_seen[i]<='0;
+    end else begin
+      write_seen[0]<=write_gray;
+      for (int stage=1;stage<STAGES;stage++) write_seen[stage]<=write_seen[stage-1];
+      if (read_valid===1'b1 && read_ready===1'b1) begin
+        read_ptr<=read_ptr+1'b1;
+        read_gray<=gray(read_ptr+1'b1);
+      end
+    end
+  end
+endmodule
+
+module tlul_async_link #(
+  parameter int AW=32,DW=64,SW=8,UW=64,A_DEPTH=4,D_DEPTH=4,SYNC_STAGES=2
+)(
+  tlul_mapped_if host,
+  tlul_mapped_if target,
+  output wire host_link_rst_n,target_link_rst_n
+);
+  timeunit 1ns; timeprecision 1ps;
+  typedef tlul_bus_types_pkg::geometry #(AW,DW,SW,UW) geometry_t;
+  typedef geometry_t::request_t request_t;
+  typedef geometry_t::response_t response_t;
+  localparam int STAGES=SYNC_STAGES>=2?SYNC_STAGES:2;
+  wire reset_n=host.rst_n && target.rst_n;
+  (* ASYNC_REG = "TRUE" *) logic [STAGES-1:0] host_release='0,target_release='0;
+  wire a_valid,d_ready;
+  wire [$bits(request_t)+UW-1:0] a_payload;
+  wire [$bits(response_t)+UW-1:0] d_payload;
+
+  initial begin
+    if (host.AW!=AW || host.DW!=DW || host.SW!=SW || host.UW!=UW ||
+        target.AW!=AW || target.DW!=DW || target.SW!=SW || target.UW!=UW)
+      $fatal(1,"TL-UL asynchronous link port widths disagree");
+  end
+
+  always @(posedge host.clk or negedge reset_n) begin
+    if (!reset_n) host_release<='0;
+    else host_release<={host_release[STAGES-2:0],1'b1};
+  end
+  always @(posedge target.clk or negedge reset_n) begin
+    if (!reset_n) target_release<='0;
+    else target_release<={target_release[STAGES-2:0],1'b1};
+  end
+  assign host_link_rst_n=reset_n && host_release[STAGES-1];
+  assign target_link_rst_n=reset_n && target_release[STAGES-1];
+
+  tlul_cdc_fifo #(.WIDTH($bits(request_t)+UW),.DEPTH(A_DEPTH),.SYNC_STAGES(SYNC_STAGES)) a_fifo (
+    .write_clk(host.clk),.write_rst_n(host_link_rst_n),.write_valid(host.a_valid),
+    .write_payload({host.a,host.a_user}),.write_ready(host.a_ready),
+    .read_clk(target.clk),.read_rst_n(target_link_rst_n),.read_ready(target.a_ready),
+    .read_valid(a_valid),.read_payload(a_payload)
+  );
+  tlul_cdc_fifo #(.WIDTH($bits(response_t)+UW),.DEPTH(D_DEPTH),.SYNC_STAGES(SYNC_STAGES)) d_fifo (
+    .write_clk(target.clk),.write_rst_n(target_link_rst_n),.write_valid(target.d_valid),
+    .write_payload({target.d,target.d_user}),.write_ready(d_ready),
+    .read_clk(host.clk),.read_rst_n(host_link_rst_n),.read_ready(host.d_ready),
+    .read_valid(host.d_valid),.read_payload(d_payload)
+  );
+
+  assign {host.d,host.d_user}=d_payload;
+  // The mapped interface initializes A valid and D ready for standalone use.
+  always @* begin
+    {target.a,target.a_user}=a_payload;
+    target.a_valid=a_valid;
+    target.d_ready=d_ready;
+  end
+endmodule
