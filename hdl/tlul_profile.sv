@@ -821,7 +821,10 @@ endmodule
 module tlul_device_socket #(
   parameter int N=2, AW=32, DW=64, SW=8, UW=64, MAX_LIVE=16,
   parameter logic [AW-1:0] LOW[N]='{default:'0},
-  parameter logic [AW-1:0] HIGH[N]='{default:'1}
+  parameter logic [AW-1:0] HIGH[N]='{default:'1},
+  parameter bit [N-1:0] TRANSLATE_ADDRESS='0,
+  parameter logic [AW-1:0] TARGET_BASE[N]='{default:'0},
+  parameter bit CHECK_ADDRESS_SPAN=0
 )(
   input logic clk, rst_n,
   tlul_mapped_if host,
@@ -831,6 +834,8 @@ module tlul_device_socket #(
 );
   timeunit 1ns; timeprecision 1ps;
   localparam int LOCAL_REPLY=N;
+  localparam int BYTES=DW/8, EXT_AW=AW+1;
+  localparam int SPAN_BITS=EXT_AW<9?9:EXT_AW;
   typedef tlul_bus_types_pkg::geometry #(AW,DW,SW,UW) geometry_t;
   typedef geometry_t::request_t request_t;
   typedef geometry_t::response_t response_t;
@@ -858,11 +863,18 @@ module tlul_device_socket #(
       $fatal(1,"Invalid TL-UL device socket geometry");
   end
   for (genvar port=0; port<N; port++) begin : gen_device
+    localparam logic [EXT_AW-1:0] TARGET_LIMIT=
+      {1'b0,TARGET_BASE[port]}+({1'b0,HIGH[port]}-{1'b0,LOW[port]});
+    request_t translated,address_delta;
     initial begin
       if ($isunknown({LOW[port],HIGH[port]}) || LOW[port]>HIGH[port] ||
           targets[port].AW!=AW || targets[port].DW!=DW ||
           targets[port].SW!=SW || targets[port].UW!=UW)
         $fatal(1,"Invalid TL-UL device socket port");
+      if (TRANSLATE_ADDRESS[port] &&
+          ($isunknown(TARGET_BASE[port]) || TARGET_LIMIT[AW] ||
+           (TARGET_BASE[port]&(BYTES-1))!=(LOW[port]&(BYTES-1))))
+        $fatal(1,"TL-UL translated window overflows or changes byte lanes");
     end
     assign device_ready[port]=targets[port].a_ready;
     assign device_valid[port]=targets[port].d_valid;
@@ -871,8 +883,17 @@ module tlul_device_socket #(
     // Mapped interfaces initialize these controls for standalone use.
     always @* begin
       targets[port].a_valid=request_enabled && destination==port;
-      targets[port].a=offered;
+      translated=offered;
+      address_delta='0;
+      if(TRANSLATE_ADDRESS[port] && destination==port) begin
+        translated.address=TARGET_BASE[port]+(offered.address-LOW[port]);
+        address_delta.address=translated.address^offered.address;
+      end
+      targets[port].a=translated;
       targets[port].a_user=offered_user;
+      if(TRANSLATE_ADDRESS[port] && destination==port)
+        targets[port].a_user=offered_user ^ targets[port].request_map.encode(address_delta,'0) ^
+                                           targets[port].request_map.encode('0,'0);
       targets[port].d_ready=selected_reply==port;
     end
     assign bad_target_response[port]=rst_n===1'b1 && device_valid[port]===1'b1 &&
@@ -882,6 +903,8 @@ module tlul_device_socket #(
   always_comb begin
     int matches;
     bit source_busy;
+    logic [SPAN_BITS-1:0] last_byte;
+    last_byte=SPAN_BITS'(offered.address)+(SPAN_BITS'(1)<<offered.size)-1'b1;
     matches=0;
     destination=LOCAL_REPLY;
     for (int port=0; port<N; port++) begin
@@ -891,6 +914,10 @@ module tlul_device_socket #(
       end
     end
     if (matches!=1 || $isunknown(offered.address)) destination=LOCAL_REPLY;
+    else if(CHECK_ADDRESS_SPAN || TRANSLATE_ADDRESS[destination]) begin
+      if($isunknown(offered.size) || offered.size>$clog2(BYTES) || (last_byte>>AW)!=0 ||
+         last_byte[AW-1:0]>HIGH[destination]) destination=LOCAL_REPLY;
+    end
 
     free_slot=-1;
     source_busy=0;
