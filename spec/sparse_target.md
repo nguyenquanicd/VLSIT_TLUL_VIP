@@ -26,7 +26,7 @@ Get snapshots selected bytes on acceptance. Missing bytes read as sparse_fill (i
 
 ## Error policy
 
-- Malformed transfers, duplicate live sources, unknown selected write bytes, unknown corrupt flags and corrupt Gets are denied before mutation.
+- Malformed transfers, duplicate live sources, unknown selected write bytes, unknown corrupt flags and corrupt Gets are denied before mutation. A source remains live through its D handshake cycle. If duplicates are accepted, their D replies follow acceptance order for that source, while different sources may still complete out of order.
 - With deny_bad_integrity enabled, a nonzero or unknown request syndrome denies access. Sparse mode samples this policy at acceptance. Denied Gets return zero and assert D corrupt.
 - A corrupt Put is denied by default. Enable sparse_track_corrupt to store the selected bytes with poison flags. A clean Put clears flags only on overwritten bytes. Any selected poisoned byte raises D corrupt on a Get without forcing denial. sparse_poison can also be preloaded.
 - sparse_echo_mask selects A USER bits to return in D USER. Other bits come from sparse_user. The D integrity map overwrites its assigned positions, then sparse_flip applies the requested XOR faults.

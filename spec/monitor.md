@@ -38,7 +38,7 @@ Design reference — TileLink 1.8.1 TL-UL and project user extension. Runtime qu
 
 ## Source-local response recovery
 
-The monitor checks address alignment, masks, opcode, parameter, source reuse and D opcode/size matching. Unmatched responses are visible as malformed records. A timed-out source reserves one D completion per expired request so late replies cannot complete newer requests. Reset before reusing sources if a response has been permanently discarded.
+The monitor checks address alignment, masks, opcode, parameter, source reuse and D opcode/size matching. An earlier A using the same source remains outstanding on the cycle of its D handshake. The first A for an idle source can still pair with a zero-latency D on that edge. Unmatched responses are visible as malformed records. A timed-out source reserves one D completion per expired request so late replies cannot complete newer requests. Reset before reusing sources if a response has been permanently discarded.
 
 
 ## Mapped TL-UL windows

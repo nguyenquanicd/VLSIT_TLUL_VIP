@@ -557,12 +557,14 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
 
   task automatic target_epoch();
     typedef longint unsigned tag_t;
+    typedef tag_t source_queue_t[$];
     captured_t outstanding[tag_t],q;
-    tag_t sources[bit[SW-1:0]],current,schedule[$],t;
+    source_queue_t sources[bit[SW-1:0]];
+    tag_t current,schedule[$],t;
     reply_t replies[tag_t],r;
     int unsigned external_latency[tag_t],phase_idx;
     bit pattern[$],any_ready;
-    bit local_store;
+    bit local_store,source_was_live;
     local_store=sparse_mode;
     pattern=a_ready_pattern;
     foreach(pattern[i]) any_ready|=pattern[i];
@@ -583,7 +585,9 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
         t=schedule[j];
         if(replies[t].latency) begin replies[t].latency--; continue; end
         if(d_valid) continue;
-        current=t; q=outstanding[t]; r=replies[t]; schedule.delete(j); j--;
+        q=outstanding[t];
+        if(!$isunknown(q.request.source) && sources[q.request.source][0]!=t) continue;
+        current=t; r=replies[t]; schedule.delete(j); j--;
         d.source=q.request.source; d.size=q.request.size;
         d.opcode=q.request.opcode==4?1:0;
         d.denied=r.denied || q.malformed || (!local_store && deny_bad_integrity && q.syndrome!==0);
@@ -593,16 +597,24 @@ interface tlul_mapped_if #(parameter int AW=32,DW=64,SW=8,UW=64)(input logic clk
         d_valid=1;
       end
       @(posedge clk);
+      // The old source is live on its D handshake edge.
+      source_was_live=!$isunknown(a.source) && sources.exists(a.source);
       if(d_valid && d_ready===1) begin
-        if(sources.exists(d.source) && sources[d.source]==current) sources.delete(d.source);
+        if(!$isunknown(d.source) && sources.exists(d.source)) begin
+          void'(sources[d.source].pop_front());
+          if(!sources[d.source].size()) sources.delete(d.source);
+        end
         outstanding.delete(current); replies.delete(current); external_latency.delete(current);
         d_valid<=0;
       end
       if(a_valid===1 && a_ready) begin
         q.ticket=next_ticket++; q.request=a; q.user=a_user;
         q.syndrome=request_map.syndrome(a,a_user);
-        q.malformed=request_error(a) || sources.exists(a.source);
-        if(!$isunknown(a.source) && !sources.exists(a.source)) sources[a.source]=q.ticket;
+        q.malformed=request_error(a) || source_was_live;
+        if(!$isunknown(a.source)) begin
+          if(!sources.exists(a.source)) sources[a.source]={};
+          sources[a.source].push_back(q.ticket);
+        end
         outstanding[q.ticket]=q;
         if(local_store) begin
           int index;

@@ -252,8 +252,7 @@ class tlul_monitor extends uvm_monitor;
            (p.a_opcode!=1 && p.a_mask!=lane_bits)) begin
           item.malformed=1; item.reason="invalid request";
         end
-        if((pending[p.a_source].size() || late_d[p.a_source]) &&
-           !(p.d_valid===1 && p.d_ready===1 && p.d_source===p.a_source)) begin
+        if(pending[p.a_source].size() || late_d[p.a_source]) begin
           item.malformed=1; item.reason="source still outstanding";
         end
         pending[p.a_source].push_back(item);

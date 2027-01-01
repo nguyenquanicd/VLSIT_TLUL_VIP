@@ -4,7 +4,7 @@
 
 Set source_pool_size on tlul_wide_seq.command before calling append_bytes. A positive size selects consecutive source IDs beginning at first_source and wraps within that range. Every append starts at its specified first source. The entire pool must fit SW. Zero retains the original unique-source window.
 
-Set recycle_sources on tlul_mapped_if for direct calls or pass allow_reuse as the final exchange_with_flips argument. The UVM driver opts in automatically for a nonzero pool. The source waits for the preceding D handshake before issuing another A with the same ID. Different IDs may remain outstanding and finish in any order. Replies, USER values and syndromes stay in input order. An error response also retires its source. By default a busy source at the head of the queue delays later requests. Set bypass_busy to allow independent requests to proceed. Size budget for the complete window and reset or drain the link after an interrupted transfer before reusing IDs.
+Set recycle_sources on tlul_mapped_if for direct calls or pass allow_reuse as the final exchange_with_flips argument. The UVM driver opts in automatically for a nonzero pool. The source waits through the preceding D handshake cycle before issuing another A with the same ID. Different IDs may remain outstanding and finish in any order. Replies, USER values and syndromes stay in input order. An error response also retires its source. By default a busy source at the head of the queue delays later requests. Set bypass_busy to allow independent requests to proceed. Size budget for the complete window and reset or drain the link after an interrupted transfer before reusing IDs.
 
 ## Integrity maps
 
@@ -14,7 +14,7 @@ add_parity(offset,first,count,group_size,odd) partitions consecutive payload bit
 
 ## Passive observation
 
-Create tlul_wide_monitor #(AW,DW,SW,UW) with a matching virtual interface in the UVM configuration database. Its transfers port publishes packed observation_t values. Use have_a and have_d before reading the corresponding fields. A duplicate live source or an orphan D produces a malformed one-sided record. The monitor preserves the old outstanding request on a duplicate. Reset emits one reset_abort per pending request. Same-cycle responses can have finished equal to issued. The monitor does not consume the target's captured mailbox.
+Create tlul_wide_monitor #(AW,DW,SW,UW) with a matching virtual interface in the UVM configuration database. Its transfers port publishes packed observation_t values. Use have_a and have_d before reading the corresponding fields. The monitor flags an accepted A as malformed if its source was live at the start of the cycle, even when the old D retires on that edge. It matches known-source observations in acceptance order, so a malformed duplicate cannot replace the original. Unknown A sources and orphan D responses produce malformed one-sided records. Reset emits one reset_abort per pending request. For an idle source, A and its matching zero-latency D may complete on the same edge. The monitor does not consume the target's captured mailbox.
 
 Inspect a_syndrome and d_syndrome independently using four-state comparisons. A nonzero syndrome, a target denial and malformed framing are different observations. Keep the original payload and both USER vectors when diagnosing a fault.
 

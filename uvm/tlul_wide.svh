@@ -487,7 +487,8 @@ class tlul_wide_monitor #(int AW=32,DW=64,SW=8,UW=64) extends uvm_monitor;
   `uvm_component_param_utils(self_t)
   vif_t vif;
   uvm_analysis_port #(observation_t) transfers;
-  protected observation_t outstanding[bit[SW-1:0]];
+  typedef observation_t source_queue_t[$];
+  protected source_queue_t outstanding[bit[SW-1:0]];
   protected longint unsigned cycle_count;
   protected longint unsigned a_wait,d_wait;
   protected types_t::request_t held_a;
@@ -512,17 +513,21 @@ class tlul_wide_monitor #(int AW=32,DW=64,SW=8,UW=64) extends uvm_monitor;
     entry.request=vif.a; entry.a_user=vif.a_user;
     entry.a_syndrome=vif.request_map.syndrome(vif.a,vif.a_user);
     entry.malformed=vif.request_error(vif.a);
-    if($isunknown(vif.a.source) || outstanding.exists(vif.a.source)) begin
+    if($isunknown(vif.a.source)) begin
       entry.malformed=1; entry.finished=cycle_count;
       transfers.write(entry);
-    end else outstanding[vif.a.source]=entry;
+    end else begin
+      if(outstanding.exists(vif.a.source)) entry.malformed=1;
+      else outstanding[vif.a.source]={};
+      outstanding[vif.a.source].push_back(entry);
+    end
   endfunction
   protected function void observe_d();
     observation_t entry;
     entry='0;
     if(!$isunknown(vif.d.source) && outstanding.exists(vif.d.source)) begin
-      entry=outstanding[vif.d.source];
-      outstanding.delete(vif.d.source);
+      entry=outstanding[vif.d.source].pop_front();
+      if(!outstanding[vif.d.source].size()) outstanding.delete(vif.d.source);
       entry.malformed|=vif.d.size!==entry.request.size ||
          vif.d.opcode!==(entry.request.opcode==4?3'd1:3'd0);
     end else entry.malformed=1;
@@ -533,14 +538,18 @@ class tlul_wide_monitor #(int AW=32,DW=64,SW=8,UW=64) extends uvm_monitor;
     transfers.write(entry);
   endfunction
   task run_phase(uvm_phase phase);
-    bit take_a,take_d,retire_first;
+    bit take_a,take_d;
     forever begin
       @(posedge vif.clk or negedge vif.rst_n);
       cycle_count++;
       if(vif.rst_n!==1) begin
         foreach(outstanding[k]) begin
-          outstanding[k].reset_abort=1; outstanding[k].finished=cycle_count;
-          transfers.write(outstanding[k]);
+          while(outstanding[k].size()) begin
+            observation_t entry;
+            entry=outstanding[k].pop_front();
+            entry.reset_abort=1; entry.finished=cycle_count;
+            transfers.write(entry);
+          end
         end
         outstanding.delete();
         a_wait=0; d_wait=0; changed_a=0; changed_d=0;
@@ -560,12 +569,10 @@ class tlul_wide_monitor #(int AW=32,DW=64,SW=8,UW=64) extends uvm_monitor;
         else changed_d|=vif.d!==held_d || vif.d_user!==held_d_user;
         if(!take_d) d_wait++;
       end
-      // Retire an older operation before source reuse. For a combinational
-      // response with no predecessor, capture the request first.
-      retire_first=take_d && !$isunknown(vif.d.source) && outstanding.exists(vif.d.source);
-      if(retire_first) observe_d();
+      // Capture A before D to flag reuse on an older D completion edge
+      // and to pair a legal zero-latency reply when the source was idle.
       if(take_a) observe_a();
-      if(take_d && !retire_first) observe_d();
+      if(take_d) observe_d();
       if(take_a || vif.a_valid!==1) begin a_wait=0; changed_a=0; end
       if(take_d || vif.d_valid!==1) begin d_wait=0; changed_d=0; end
     end

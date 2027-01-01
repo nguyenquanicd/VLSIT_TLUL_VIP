@@ -1,5 +1,7 @@
 # Unreleased
 
+Aligned TL-UL source reuse with TileLink 1.8.1 at the D handshake boundary. The mapped responder and passive monitors keep same-source replies in acceptance order when handling duplicate requests.
+
 Initial unverified initiator and pin monitor preview.
 
 ## Unreleased block API
